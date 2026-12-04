@@ -2026,7 +2026,8 @@ Only the card text that the rules allow is run:
 - `data/oracle-cards.jsonl.gz`: downloaded data (do not commit).
 - `data/first-print-year.json`: 1.4 MB cache of `oracle_id → first year`.
 - `data/report.json`: summary and the 20 most common templates.
-- `data/report.md`: the same summary in readable Markdown.
+- `data/report.md`: the same summary in readable Markdown (generated locally,
+  not kept in the repository).
 
 ## Licensing and intellectual property
 
