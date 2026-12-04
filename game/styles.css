@@ -33,9 +33,13 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-/* clip, not hidden: a hidden overflow can still be scrolled by focus and
-   scrollIntoView, which shifted the whole table up under the toolbar. */
-html { overflow: clip; }
+/* The page never scrolls. The root's overflow applies to the viewport, where
+   clip counts as hidden and focus or scrollIntoView can still scroll it (which
+   shifted the table under the toolbar). So the root only hides, and the body,
+   exactly as tall as the window, clips its own content (the hand's lower part,
+   anything wider than the window); with the root's overflow set, the body's
+   overflow is its own instead of the viewport's. */
+html { overflow: hidden; }
 body {
   overflow: clip;
   background:
@@ -392,15 +396,13 @@ button { font: inherit; color: inherit; }
   --lift: calc(var(--fan) * var(--fan) * 2.2px);
   box-shadow: 0 -2px 10px rgb(0 0 0 / 0.45);
 }
-/* Pointing at a hand card zooms it to a readable size (--hand-zoom, set by
-   app.js for about 250px of width) with its bottom edge at the window's
-   bottom; it is the card's preview, so no second copy opens beside it. With
-   the origin 20% below the card, a zoom Z on a card of height H showing
-   about 0.7H moves its bottom by (0.2Z - 0.2)H, which the lift takes back. */
+/* Pointing at a hand card lifts it a little; the readable zoom is a separate
+   layer over it (.preview.hand-zoom) that ignores clicks, so the neighbours
+   stay clickable. The card itself barely grows, so it covers no neighbour. */
 .hand .card:hover, .hand .card:focus-visible {
-  --scale: var(--hand-zoom, 1.12);
-  --lift: calc(var(--hand-w) * 1.397 * (0.2 * var(--scale) - 0.5));
+  --lift: calc(var(--hand-w) * -0.3);
   --rot: 0deg;
+  --scale: 1.04;
   z-index: 60 !important;
 }
 /* Keep or mulligan, and the cards to put on the bottom: the whole hand is up
@@ -410,7 +412,7 @@ button { font: inherit; color: inherit; }
   --rot: calc(var(--fan) * 1.6deg);
   margin-inline: calc(var(--hand-w) * -0.06);
 }
-.hand.reveal .card:hover, .hand.reveal .card:focus-visible { --lift: calc(var(--hand-w) * 1.397 * (0.2 * var(--scale) - 0.5)); --rot: 0deg; }
+.hand.reveal .card:hover, .hand.reveal .card:focus-visible { --lift: calc(var(--hand-w) * -0.56); --rot: 0deg; }
 .hand .card.actionable { box-shadow: 0 0 0 2px var(--brass), 0 0 16px rgb(227 180 81 / 0.45); }
 .hand-empty { color: var(--paper-dim); font-size: 13px; margin-top: 30px; pointer-events: none; }
 
@@ -890,13 +892,19 @@ button.zone:hover { border-color: var(--brass); }
 .prompt-text { margin: 0; font-size: 13px; color: var(--paper); text-wrap: pretty; max-width: 52ch; }
 .prompt-error { margin: 0; font-size: 12px; color: var(--bad); }
 /* Wraps within the centre, clear of the spotlight on the right edge. */
-.prompt-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: min(64ch, 44vw); }
+.prompt-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: min(64ch, 60vw); }
 .x-input { font-size: 13px; }
 .x-input input { width: 64px; margin-left: 6px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--brass-deep); background: #0f0c09; color: var(--paper); }
 .damage-title { font-size: 12px; color: var(--paper-dim); }
 .damage-order { margin: 0; padding-left: 18px; font-size: 12px; text-align: left; }
 .damage-order li { display: flex; gap: 8px; align-items: center; }
+/* Wraps within the centre, like the chips: long choices ("Leave … in the
+   graveyard") stay clear of the spotlight on the right edge. */
 .controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+/* While the spotlight is up: the centred commands get the width left between
+   two spotlight-wide margins (spotlight: 22px from the edge, min(270px, 24vw)
+   wide, plus a 16px gap). */
+body:has(.spotlight.show) :is(.controls, .prompt-row) { max-width: calc(100vw - 2 * (22px + min(270px, 24vw) + 16px)); }
 .acting { font-size: 12px; margin-right: 4px; color: var(--seat-ink, var(--paper-dim)); }
 .control, .chip, .tool, .action-list button, .tabs button, .menu button {
   border: 0;
@@ -1081,7 +1089,8 @@ body.welcoming .drawer-toggle { visibility: hidden; }
 .recap li + li { margin-top: 1px; }
 .recap-more { margin-top: 3px; font-size: 12px; }
 /* On top of the stack spotlight (which ignores clicks), so it stays readable and closable. */
-.recap.in-spotlight { width: min(340px, 30vw); max-height: min(32vh, 230px); justify-self: end; pointer-events: auto; }
+/* As wide as the spotlight and no wider, so the card below it stays whole. */
+.recap.in-spotlight { width: 100%; max-height: min(32vh, 230px); pointer-events: auto; }
 .recap.in-spotlight.expanded { position: static; max-height: 40vh; }
 /* Opened on request: the whole list floats over the table, scrolling if it must. */
 .recap.expanded { position: absolute; top: 0; right: 0; z-index: 30; max-height: min(60vh, 420px); }
@@ -1106,8 +1115,14 @@ body.welcoming .drawer-toggle { visibility: hidden; }
   position: fixed;
   right: 10px;
   bottom: 4px;
-  z-index: 1;
+  /* Above the hand (z-index 5, its cards stack inside it), so a spread
+     opening hand never covers the notice. */
+  z-index: 8;
   max-width: min(250px, 22vw);
+  /* Its own dark backing, so it stays readable over card art. */
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgb(20 15 10 / 0.88);
   text-align: right;
   font-size: 9px;
   line-height: 1.35;
@@ -1254,6 +1269,10 @@ body.welcoming .drawer-toggle { visibility: hidden; }
   transition: opacity 140ms var(--ease-out), transform 160ms var(--ease-out);
 }
 .preview.show { opacity: 1; transform: none; }
+/* A hand card read up close: over the card, bottom at the window's edge,
+   about 250px wide (app.js sets the width and position). */
+.preview.hand-zoom { transform-origin: 50% 100%; transform: scale(0.6); }
+.preview.hand-zoom.show { transform: none; }
 .preview img { display: block; width: 100%; border-radius: 14px; box-shadow: 0 18px 40px rgb(0 0 0 / 0.65); outline: 1px solid rgb(255 255 255 / 0.1); }
 .preview-text { display: grid; gap: 6px; padding: 14px; border-radius: 14px; background: #241d16; box-shadow: 0 18px 40px rgb(0 0 0 / 0.65); }
 .preview-text em { color: var(--brass); font-style: normal; font-size: 13px; }

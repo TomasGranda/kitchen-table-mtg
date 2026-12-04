@@ -1634,18 +1634,6 @@ function runMissiles(shot) {
 
 // ---------------------------------------------------------------- preview & menu
 
-/**
- * How much a pointed-at hand card zooms: to about 250px wide, where its
- * printed text is readable, but never taller than 60% of the window.
- */
-function sizeHandZoom() {
-  const width = els.hand.querySelector('.card')?.offsetWidth;
-  if (!width) return;
-  const zoom = Math.max(1.12, Math.min(250 / width, (window.innerHeight * 0.6) / (width * 1.397)));
-  els.hand.style.setProperty('--hand-zoom', zoom.toFixed(3));
-}
-window.addEventListener('resize', sizeHandZoom);
-
 // Where the pointer really is, and where it was at the last redraw. A redraw
 // can slide a card under a pointer that hasn't moved; the browser then reports
 // the pointer "entering" that card, but the person didn't point at it.
@@ -1677,8 +1665,33 @@ function showPreview(id, anchor = null) {
     els.preview.append(text);
   }
   els.preview.dataset.id = String(id);
-  placePreview(anchor, Boolean(card.image));
+  const hand = anchor?.closest?.('#hand') != null;
+  els.preview.classList.toggle('hand-zoom', hand);
+  if (hand) placeHandZoom(anchor, Boolean(card.image));
+  else {
+    els.preview.style.width = '';
+    placePreview(anchor, Boolean(card.image));
+  }
   els.preview.classList.add('show');
+}
+
+/**
+ * A hand card read up close: about 250px wide (where printed text is
+ * readable), never taller than 60% of the window, centred over the card with
+ * its bottom at the window's edge. The layer ignores clicks, so the cards
+ * next to it stay clickable through it.
+ */
+function placeHandZoom(anchor, isImage) {
+  const node = els.preview;
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const width = Math.round(Math.min(250, (H * 0.6) / (88 / 63)));
+  node.style.width = `${width}px`;
+  const height = isImage ? width * (88 / 63) : node.offsetHeight;
+  const box = anchor.getBoundingClientRect();
+  const left = Math.max(8, Math.min(W - width - 8, box.left + box.width / 2 - width / 2));
+  node.style.left = `${Math.round(left)}px`;
+  node.style.top = `${Math.round(H - height - 6)}px`;
 }
 
 function placePreview(anchor, isImage) {
@@ -2083,18 +2096,16 @@ function cardNode(object, where) {
   }
 
   node.addEventListener('pointerdown', (event) => onCardPointerDown(event, object, where));
-  // A hand card is read by lifting it (it zooms to a readable size), so it
-  // gets no second copy beside it. Elsewhere the preview opens only once the
-  // pointer has really moved onto the card.
-  if (where !== 'hand') {
-    const look = () => {
-      if (pointerStill() || els.preview.dataset.id === String(object.id)) return;
-      showPreview(object.id, node);
-    };
-    node.addEventListener('mouseenter', look);
-    node.addEventListener('pointermove', look);
-    node.addEventListener('focus', () => showPreview(object.id, node));
-  }
+  // The preview (for a hand card, its readable zoom over the card) opens only
+  // once the pointer has really moved onto the card, not when a redraw slides
+  // a card under a still pointer.
+  const look = () => {
+    if (pointerStill() || els.preview.dataset.id === String(object.id)) return;
+    showPreview(object.id, node);
+  };
+  node.addEventListener('mouseenter', look);
+  node.addEventListener('pointermove', look);
+  node.addEventListener('focus', () => showPreview(object.id, node));
   node.addEventListener('mouseleave', hidePreview);
   node.addEventListener('blur', hidePreview);
   node.addEventListener('click', (event) => {
@@ -2477,7 +2488,6 @@ function renderHand() {
   // Deciding on the opening hand: show every card whole.
   const opening = (state.legalActions ?? []).some((action) => ['keepHand', 'bottomCards'].includes(action.type));
   els.hand.classList.toggle('reveal', opening);
-  requestAnimationFrame(sizeHandZoom);
   els.hand.replaceChildren(...cards.map((object, index) => {
     const node = cardNode(object, 'hand');
     node.style.setProperty('--fan', String(index - (cards.length - 1) / 2));

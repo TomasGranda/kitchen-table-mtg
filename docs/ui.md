@@ -67,14 +67,18 @@ and other permanents, a library pile and a graveyard showing its top card. Life
 is shown on a d20, the mana pool as pips beside it. The hand of the player who
 must act fans out face up at the bottom edge, labelled when it isn't yours,
 showing about two thirds of each card (name, cost, art and type line).
-Pointing at a hand card (or focusing it) zooms it to about 250px wide, where
-its printed text is readable, with its bottom at the window's edge and never
-taller than 60% of the window; that zoomed card is its preview, so no second
-copy opens beside it. While the opening hand is being kept or
+Pointing at a hand card (or focusing it) lifts it a little and shows it up
+close over itself: about 250px wide, where its printed text is readable, with
+its bottom at the window's edge and never taller than 60% of the window. That
+close-up ignores clicks, so the cards next to it stay clickable through it
+(moving onto one shows that card instead), and like the table preview it
+opens only on a real pointer move. While the opening hand is being kept or
 mulliganed (and while cards are put on the bottom), the whole hand is lifted
 and spread so every card can be read at once. Every other hand stays face
-down at the edge of its mat. The page never scrolls: it is clipped to the
-window. Card faces are the Scryfall `normal` images already in the corpus; a
+down at the edge of its mat. The page never scrolls: the root hides its
+overflow and the body, exactly as tall as the window, clips its own content.
+The Fan Content notice in the bottom-right corner sits above the hand, on its
+own dark backing. Card faces are the Scryfall `normal` images already in the corpus; a
 failed image falls back to a typed face. Pointing at any other card (on the
 table, a pile, the command zone or the zone viewer) shows a large preview
 beside it, placed where it covers the least of the "Since your last move"
@@ -136,8 +140,9 @@ attack (or clicked, using the `Attack <player>` chips to pick the defender);
 blockers are dragged onto the attacker they block (or clicked, then the
 attacker). Attack and block drags draw an arrow; chosen creatures step toward
 the centre line. Choices offered as chips (players, modes, cards to discard)
-wrap within the centre of the table, clear of the spotlight on the right; a
-chosen chip is filled in brass with a check mark.
+and the command buttons wrap within the centre of the table; while the
+spotlight is up they keep a spotlight-wide margin on both sides, so no choice
+runs under it. A chosen chip is filled in brass with a check mark.
 
 ## The stack spotlight, flights and arrows
 
@@ -292,8 +297,8 @@ centre line and the mats keep their height) says what happened:
 The latest four events show; `Show N earlier` opens the whole list over the
 table (its slot keeps the closed height). While a spell is held up in the
 stack spotlight, which floats over that column, the box moves to the top of
-the spotlight instead (340px wide, or 30% of the window if that is less, and
-up to about a third of its height), so it is never hidden exactly when the computer is
+the spotlight instead (as wide as the spotlight, so the card stays whole, and
+up to about a third of the window's height), so it is never hidden exactly when the computer is
 acting. It goes away when the person acts, or with its `×`.
 
 Each stop on another player's turn names what makes it worth stopping:
