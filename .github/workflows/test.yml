@@ -17,9 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -30,7 +30,7 @@ jobs:
 
       - name: Restore Scryfall data
         id: scryfall-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/oracle-cards.jsonl.gz
           key: scryfall-oracle-${{ steps.week.outputs.week }}
