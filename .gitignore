@@ -1,0 +1,6 @@
+data/oracle-cards.jsonl.gz
+node_modules/
+# Built by scripts/build-static.js (published to Cloudflare Pages)
+dist/
+# Wrangler's local state
+.wrangler/

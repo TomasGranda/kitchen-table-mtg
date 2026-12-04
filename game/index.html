@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kitchen table</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="table" id="table">
+    <!-- One .mat per player is created by app.js and placed by its seat position. -->
+    <section class="centerline" aria-label="Turn and stack">
+      <ol class="phases" id="phases"></ol>
+      <div class="middle">
+        <div class="combat" id="combat"></div>
+      </div>
+      <div class="command">
+        <div class="prompt" id="prompt" aria-live="polite"></div>
+        <div class="controls" id="controls"></div>
+      </div>
+    </section>
+    <section class="hand-area" aria-label="Hand of the player to act">
+      <span class="hand-label" id="hand-label"></span>
+      <div class="hand hand-active" id="hand"></div>
+    </section>
+  </main>
+
+  <nav class="toolbar" aria-label="Game">
+    <button type="button" id="undo" class="tool">Undo</button>
+    <button type="button" class="tool" id="new-game-open">New game…</button>
+    <button type="button" class="tool" id="auto-pass" aria-pressed="true" title="Pass priority by yourself when you have nothing to do">Auto-pass: on</button>
+    <button type="button" class="tool debug-tool" id="debug-add-open" title="Debug only: put any card into a hand">+ Card (debug)</button>
+    <span class="tool-info" id="seed-info"></span>
+  </nav>
+
+  <!-- Graveyards and exile as cards: playable ones are played with a click. -->
+  <section class="zone-view" id="zone-view" aria-labelledby="zone-view-title" hidden>
+    <header class="zv-head">
+      <h2 id="zone-view-title">Zones</h2>
+      <nav class="zv-tabs" id="zone-view-tabs" role="tablist"></nav>
+      <button type="button" class="zv-close" id="zone-view-close" aria-label="Close">×</button>
+    </header>
+    <p class="zv-note" id="zone-view-note"></p>
+    <div class="zv-cards" id="zone-view-cards"></div>
+  </section>
+
+  <!-- Debug only: put any catalog card into a player's hand (undoable). -->
+  <dialog class="new-game debug-add" id="debug-add" aria-labelledby="debug-add-title">
+    <form method="dialog" id="debug-add-form">
+      <h2 id="debug-add-title">Add a card to a hand <span class="debug-tag">debug</span></h2>
+      <div class="ng-options">
+        <label class="ng-field debug-name">Card name
+          <input type="text" id="debug-name" list="debug-names" autocomplete="off" spellcheck="false" placeholder="Lightning Bolt" required>
+          <datalist id="debug-names"></datalist>
+        </label>
+        <label class="ng-field">Hand
+          <select id="debug-player"></select>
+        </label>
+      </div>
+      <p class="ng-error" id="debug-error" role="alert"></p>
+      <div class="ng-actions">
+        <span class="ng-spacer"></span>
+        <button type="button" class="control secondary" id="debug-cancel">Close</button>
+        <button type="submit" class="control primary" id="debug-submit">Add to hand</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="new-game" id="new-game" aria-labelledby="new-game-title">
+    <form method="dialog" id="new-game-form">
+      <h2 id="new-game-title">New game</h2>
+      <div class="ng-options">
+        <fieldset class="ng-segment">
+          <legend>Players</legend>
+          <label><input type="radio" name="players" value="2" checked> 2</label>
+          <label><input type="radio" name="players" value="4"> 4</label>
+        </fieldset>
+        <fieldset class="ng-segment">
+          <legend>Starting life</legend>
+          <label><input type="radio" name="life" value="20" checked> 20</label>
+          <label><input type="radio" name="life" value="40"> 40 (Commander)</label>
+        </fieldset>
+        <label class="ng-field">Shuffle seed
+          <input type="text" name="seed" maxlength="40" placeholder="random" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="ng-check"><input type="checkbox" name="mulligan" checked> London mulligan</label>
+      </div>
+      <div class="ng-seats" id="ng-seats"></div>
+      <p class="ng-error" id="ng-error" role="alert"></p>
+      <div class="ng-actions">
+        <button type="button" class="control secondary" id="ng-quick" title="Every seat gets the 20-card test deck in a fixed order; no shuffle, no mulligan">Quick test game</button>
+        <span class="ng-spacer"></span>
+        <button type="button" class="control secondary" id="ng-cancel">Cancel</button>
+        <button type="submit" class="control primary" id="ng-start">Start game</button>
+      </div>
+    </form>
+  </dialog>
+
+  <button class="drawer-toggle" id="drawer-toggle" type="button" aria-controls="drawer" aria-expanded="false">Log</button>
+  <aside class="drawer" id="drawer" aria-label="Game details" hidden>
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="log">Log</button>
+      <button type="button" role="tab" data-tab="graveyards">Graveyards &amp; exile</button>
+      <button type="button" role="tab" data-tab="actions">All actions</button>
+      <button type="button" role="tab" data-tab="debug">Raw state</button>
+    </nav>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <svg class="arrow-layer" id="arrow" aria-hidden="true">
+    <defs>
+      <marker id="arrow-head" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z"></path>
+      </marker>
+    </defs>
+    <line id="arrow-line" x1="0" y1="0" x2="0" y2="0" marker-end="url(#arrow-head)"></line>
+  </svg>
+  <!-- Arrows from the card in use to each of its targets. -->
+  <svg class="target-layer" id="target-arrows" aria-hidden="true">
+    <defs>
+      <marker id="target-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z"></path>
+      </marker>
+      <marker id="attack-head" class="attack-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z"></path>
+      </marker>
+      <marker id="block-head" class="block-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z"></path>
+      </marker>
+    </defs>
+    <g id="target-paths"></g>
+  </svg>
+  <!-- The card being cast and the stack, shown large over the right side of the table. -->
+  <aside class="spotlight" id="spotlight" aria-label="Stack" aria-live="polite"></aside>
+  <div class="drag-ghost" id="ghost" aria-hidden="true"></div>
+  <div class="preview" id="preview" aria-hidden="true"></div>
+  <div class="menu" id="menu" role="menu" hidden></div>
+  <div class="turn-banner" id="turn-banner" aria-live="polite"></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <!-- Required by the Wizards of the Coast Fan Content Policy; card data and images from Scryfall. -->
+  <footer class="legal">
+    Kitchen table is unofficial Fan Content permitted under the
+    <a href="https://company.wizards.com/en/legal/fancontentpolicy" target="_blank" rel="noopener">Fan Content Policy</a>.
+    Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
+    Card data and images: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a>. Free, no ads.
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resolution viewer</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header>
+    <h1>Resolution viewer</h1>
+    <p>Replay a Scryfall card plan one operation at a time.</p>
+  </header>
+
+  <section class="toolbar">
+    <label class="card-picker">Card
+      <select id="card"></select>
+    </label>
+    <div class="search-picker">
+      <label for="search">Find card</label>
+      <div class="search-field">
+        <input id="search" type="search" placeholder="Start typing a card name" autocomplete="off">
+        <ul id="search-results" class="search-results" hidden></ul>
+      </div>
+    </div>
+    <label class="activation-picker">Ability
+      <select id="activation"></select>
+    </label>
+    <div class="buttons">
+      <button id="reset" type="button">Reset</button>
+      <button id="prev" type="button">&larr; Prev</button>
+      <button id="next" type="button">Next &rarr;</button>
+      <button id="play" type="button">Auto play</button>
+    </div>
+    <span id="step-label" class="step-label"></span>
+  </section>
+
+  <section id="oracle" class="oracle"></section>
+
+  <details id="inputs-panel" class="inputs-panel" open>
+    <summary>Setup & inputs</summary>
+    <button id="reset-inputs" type="button">Reset inputs</button>
+    <button id="clear-board" type="button">Clear board</button>
+    <button id="commit-session" type="button">Commit to session</button>
+    <button id="reset-session" type="button">Reset session</button>
+    <span id="session-status" class="sub"></span>
+    <div id="inputs"></div>
+  </details>
+
+  <main>
+    <section class="panel plan-panel">
+      <h2>Resolution plan</h2>
+      <ol id="operations"></ol>
+    </section>
+
+    <section class="panel board-panel">
+      <h2>Board</h2>
+      <div id="life" class="life"></div>
+      <h3>Battlefield</h3>
+      <div id="battlefield" class="battlefield"></div>
+      <div id="zones" class="zones"></div>
+      <details class="raw">
+        <summary>Raw state</summary>
+        <pre id="state"></pre>
+      </details>
+    </section>
+
+    <section class="panel inspector-panel">
+      <h2>Current operation</h2>
+      <div id="current"></div>
+      <h2>Flags</h2>
+      <pre id="flags"></pre>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

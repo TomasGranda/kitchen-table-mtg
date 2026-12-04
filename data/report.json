@@ -1,0 +1,248 @@
+{
+  "date": "2026-11-28T22:55:12.819Z",
+  "rowsInFile": 39412,
+  "commanderLegalCards": 32643,
+  "cardsWithoutRulesText": {
+    "count": 1211,
+    "percentage": "3.7%"
+  },
+  "keywordOnlyCards": {
+    "count": 537,
+    "percentage": "1.6%"
+  },
+  "reusedTemplates": {
+    "groupCount": 1324,
+    "cardCount": 4380,
+    "percentage": "13.4%"
+  },
+  "cardsWithUniqueText": {
+    "count": 26515,
+    "percentage": "81.2%"
+  },
+  "totalDeterministicCoverage": {
+    "count": 6128,
+    "percentage": "18.8%"
+  },
+  "top20Templates": [
+    {
+      "canonical": "target creature gets @n @n until end of turn",
+      "count": 43,
+      "examples": [
+        "Bull Rush",
+        "Throttle",
+        "Eyes of the Beholder",
+        "Demon's Grasp",
+        "Wielding the Green Dragon"
+      ]
+    },
+    {
+      "canonical": "this land enters tapped @mana add @mana or @mana",
+      "count": 40,
+      "examples": [
+        "Timber Gorge",
+        "Urborg Volcano",
+        "Gohn, Town of Ruin",
+        "Boreal Shelf",
+        "Meandering River"
+      ]
+    },
+    {
+      "canonical": "this land enters tapped when this land enters you gain @n life @mana add @mana or @mana",
+      "count": 40,
+      "examples": [
+        "Illegitimate Business",
+        "Kazandu Refuge",
+        "Foot Headquarters",
+        "Avengers Hangar",
+        "Hell's Kitchen"
+      ]
+    },
+    {
+      "canonical": "@mana this creature gets @n @n until end of turn",
+      "count": 39,
+      "examples": [
+        "Yavimaya Ancients",
+        "Sea Spirit",
+        "Flame Spirit",
+        "Narstad Scrapper",
+        "Breathstealer"
+      ]
+    },
+    {
+      "canonical": "@mana add @mana",
+      "count": 33,
+      "examples": [
+        "Ancient Den",
+        "Wastes",
+        "Avacyn's Pilgrim",
+        "Vault of Whispers",
+        "Agent of Stromgald"
+      ]
+    },
+    {
+      "canonical": "enchant creature enchanted creature gets @n @n",
+      "count": 27,
+      "examples": [
+        "Sensory Deprivation",
+        "Sangrite Backlash",
+        "Unholy Strength",
+        "Mire's Grasp",
+        "Hero's Resolve"
+      ]
+    },
+    {
+      "canonical": "when this creature enters you gain @n life",
+      "count": 27,
+      "examples": [
+        "Hill Giant Herdgorger",
+        "Cathedral Sanctifier",
+        "Shu Soldier-Farmers",
+        "Temple Acolyte",
+        "Healer of the Glade"
+      ]
+    },
+    {
+      "canonical": "@mana@mana this creature gets @n @n until end of turn",
+      "count": 26,
+      "examples": [
+        "Ebony Treefolk",
+        "Igneous Cur",
+        "Tyrranax",
+        "Bold Impaler",
+        "Lavastep Raider"
+      ]
+    },
+    {
+      "canonical": "equipped creature gets @n @n equip @mana",
+      "count": 25,
+      "examples": [
+        "Torch Gauntlet",
+        "Vulshok Morningstar",
+        "Bronze Sword",
+        "Bone Saw",
+        "Slagwurm Armor"
+      ]
+    },
+    {
+      "canonical": "@card deals @n damage to any target",
+      "count": 24,
+      "examples": [
+        "Hornet Sting",
+        "Gin'tak Charge",
+        "Lightning Bolt",
+        "Cleansing Screech",
+        "Fire Ambush"
+      ]
+    },
+    {
+      "canonical": "flying @mana this creature gets @n @n until end of turn",
+      "count": 21,
+      "examples": [
+        "Flowstone Wyvern",
+        "Chilling Shade",
+        "Dragon Hatchling",
+        "Blistering Dieflyn",
+        "Tower Drake"
+      ]
+    },
+    {
+      "canonical": "swampwalk",
+      "count": 21,
+      "examples": [
+        "Lost Soul",
+        "Marsh Boa",
+        "Anaconda",
+        "Bog Smugglers",
+        "Bog Wraith"
+      ]
+    },
+    {
+      "canonical": "this land enters tapped cycling @mana",
+      "count": 20,
+      "examples": [
+        "Savai Triome",
+        "Coastal Peak",
+        "Canyon Slough",
+        "Glittering Massif",
+        "Spara's Headquarters"
+      ]
+    },
+    {
+      "canonical": "@mana @mana add @mana@mana",
+      "count": 20,
+      "examples": [
+        "Sungrass Prairie",
+        "Selesnya Signet",
+        "Shadowblood Ridge",
+        "Golgari Signet",
+        "Mossfire Valley"
+      ]
+    },
+    {
+      "canonical": "this land enters tapped",
+      "count": 20,
+      "examples": [
+        "Idyllic Beachfront",
+        "Radiant Grove",
+        "Arctic Treeline",
+        "Highland Forest",
+        "Ice Tunnel"
+      ]
+    },
+    {
+      "canonical": "creatures you control get @n @n until end of turn",
+      "count": 19,
+      "examples": [
+        "Ethereal Guidance",
+        "Bar the Door",
+        "Righteous Charge",
+        "Desperate Charge",
+        "Charge"
+      ]
+    },
+    {
+      "canonical": "flying this creature can block only creatures with flying",
+      "count": 18,
+      "examples": [
+        "Welkin Tern",
+        "Cloud Elemental",
+        "Vaporkin",
+        "Cloud Sprite",
+        "Rishadan Airship"
+      ]
+    },
+    {
+      "canonical": "forestwalk",
+      "count": 17,
+      "examples": [
+        "Zendikar Farguide",
+        "Zodiac Rabbit",
+        "Willow Dryad",
+        "Slinking Serpent",
+        "Heartwood Treefolk"
+      ]
+    },
+    {
+      "canonical": "@mana regenerate this creature",
+      "count": 17,
+      "examples": [
+        "Phyrexian Monitor",
+        "Drowned",
+        "Restless Dead",
+        "Walking Dead",
+        "Ancient Silverback"
+      ]
+    },
+    {
+      "canonical": "when this creature enters draw a card",
+      "count": 17,
+      "examples": [
+        "Gallant Citizen",
+        "Nimble Innovator",
+        "Kindly Customer",
+        "Wistful Selkie",
+        "Generous Stray"
+      ]
+    }
+  ]
+}

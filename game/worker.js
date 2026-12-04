@@ -1,0 +1,87 @@
+// Browser build only: the whole game (rules engine, computer players, undo)
+// runs here, in a Web Worker, so nothing needs a server and a computer
+// player's thinking never freezes the page. The page sends the same requests
+// it sends the local Node server; game/api.js answers both.
+//
+// The card catalog is a static file (catalog.json, written by
+// scripts/build-static.js). The game in progress is saved in this browser
+// (IndexedDB) and restored on the next visit.
+import { createSession } from './session.js';
+import { handleApi } from './api.js';
+
+const DB_NAME = 'kitchen-table';
+const STORE = 'saves';
+const SAVE_KEY = 'current';
+/** Undo steps kept across a reload (each is a whole game state). */
+const SAVED_HISTORY = 20;
+const SAVE_DELAY_MS = 600;
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function readSave() {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve, reject) => {
+      const request = db.transaction(STORE).objectStore(STORE).get(SAVE_KEY);
+      request.onsuccess = () => resolve(request.result ?? null);
+      request.onerror = () => reject(request.error);
+    });
+  } catch {
+    // Private browsing or storage blocked: start fresh.
+    return null;
+  }
+}
+
+let saveTimer = null;
+function scheduleSave(session) {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try {
+      const db = await openDb();
+      db.transaction(STORE, 'readwrite').objectStore(STORE).put({
+        version: 1,
+        seats: session.seats,
+        setup: session.setup,
+        ai: session.ai,
+        state: session.state,
+        history: session.history.slice(-SAVED_HISTORY),
+      }, SAVE_KEY);
+    } catch {
+      // Not saved; the game goes on.
+    }
+  }, SAVE_DELAY_MS);
+}
+
+const ready = (async () => {
+  const response = await fetch(new URL('../catalog.json', import.meta.url));
+  if (!response.ok) throw new Error(`Card catalog: ${response.status}`);
+  const cards = await response.json();
+  const catalog = new Map(cards.map((card) => [card.name, card]));
+  const session = createSession({ catalog });
+  const saved = await readSave();
+  if (saved?.version === 1 && saved.state) {
+    Object.assign(session, {
+      seats: saved.seats, setup: saved.setup, ai: saved.ai ?? [], state: saved.state, history: saved.history ?? [], aiQueue: null,
+    });
+  }
+  return { session, catalog };
+})();
+
+self.onmessage = async ({ data }) => {
+  const { id, method, path, query, body } = data;
+  try {
+    const { session, catalog } = await ready;
+    const result = handleApi(session, catalog, { method, path, query, body });
+    if (result.changed) scheduleSave(session);
+    self.postMessage({ id, status: result.status, body: result.body });
+  } catch (error) {
+    self.postMessage({ id, status: 500, body: { error: String(error?.message ?? error) } });
+  }
+};

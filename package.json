@@ -1,0 +1,14 @@
+{
+  "name": "mtg-card-template-miner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Downloads Scryfall card data and measures how much Magic rules text can be handled with deterministic templates (no AI)",
+  "type": "module",
+  "scripts": {
+    "fetch": "node scripts/fetch-scryfall.js",
+    "analyze": "node scripts/analyze-templates.js",
+    "probe": "node scripts/probe-effects.js",
+    "patterns": "node scripts/find-patterns.js",
+    "run": "npm run fetch && npm run analyze"
+  }
+}
