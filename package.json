@@ -2,6 +2,7 @@
   "name": "mtg-card-template-miner",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "description": "Downloads Scryfall card data and measures how much Magic rules text can be handled with deterministic templates (no AI)",
   "type": "module",
   "scripts": {

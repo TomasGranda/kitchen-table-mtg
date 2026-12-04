@@ -2031,6 +2031,17 @@ Only the card text that the rules allow is run:
 
 ## Licensing and intellectual property
 
+The code in this repository is licensed under the GNU Affero General Public
+License, version 3 or (at your option) any later version (see `LICENSE`).
+Anyone may use, change and share it; a changed version that is distributed,
+or offered to users over a network, must make its source available under the
+same license (section 13). The published site links to this repository
+(`Source` in the corner notice).
+
+The license covers this project's code only. It does not cover Magic: The
+Gathering card names, rules text or images, which belong to Wizards of the
+Coast, nor the card data and images served by Scryfall.
+
 Card data comes from Scryfall and card text belongs to Wizards of the Coast.
 The game is published as free, unofficial Fan Content: no payment, account,
 ads or survey stands between anyone and the game, and it shows the notice the
