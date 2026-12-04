@@ -1008,6 +1008,43 @@ body.welcoming .drawer-toggle { visibility: hidden; }
 /* A note on why a click did nothing. */
 .toast.hint span { color: var(--paper); }
 
+/* "While you waited": what the computer did, shown above the prompt until the person acts. */
+/* Kept short so it never makes the centre line (and the mats) change height. */
+.recap-slot { display: contents; }
+.recap {
+  width: min(340px, 100%);
+  max-height: 112px;
+  overflow: auto;
+  padding: 6px 8px 7px 12px;
+  border: 1px solid rgb(227 180 81 / 0.35);
+  border-radius: 10px;
+  text-align: left;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--paper);
+  background: rgb(14 10 7 / 0.82);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+  animation: dialog-in 220ms var(--ease-out);
+}
+.recap-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.recap-head strong { font-size: 12.5px; color: var(--brass); }
+.recap ul { margin: 4px 0 0; padding-left: 16px; }
+.recap li + li { margin-top: 1px; }
+.recap-close {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--paper-dim);
+  background: none;
+  cursor: pointer;
+}
+.recap-close:hover { color: var(--paper); background: rgb(255 255 255 / 0.08); }
+
 /* ------------------------------------------------------------ legal notice */
 /* Fan Content Policy notice: small, in the bottom-right corner (the hand fan is centred, the other hands' backs sit bottom-left). */
 .legal {

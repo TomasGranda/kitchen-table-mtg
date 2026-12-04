@@ -241,6 +241,23 @@ you can respond before blockers are declared, or continue.`, `Opponent's end
 step: you can cast an instant or use an ability now, or continue.`, and so on.
 "Has a play" counts plays payable by tapping mana (see Playing cards).
 
+While auto-pass is about to pass, the centre line shows `You: nothing to do
+here, passing…` instead of buttons that would vanish before they could be
+used. When it leaves the person's own main phase because nothing is left to
+play, it says so once per turn (`Nothing left to play: your turn moves on.
+Undo to go back to your main phase.`) and that pass is an undo point
+(`Undo: Auto-pass (end of turn)`), so one click brings the main phase back.
+
+**While you waited.** When a computer seat starts acting, the page keeps the
+table as the person left it and collects the computer's moves. As soon as the
+person has a real decision again (not a stop auto-pass is about to skip), a
+compact box beside the controls (the centre line's summary column, so the
+centre line and the mats keep their height) lists what happened: the computer's last six moves
+(`Opponent: Cast Volcanic Hammer → Heartless Hidetsugu`, `Opponent: Attacks
+with Rorix Bladewing`), every life total that changed (`You: 40 → 37 life`)
+and each of the person's permanents that left (`Your Heartless Hidetsugu went
+to the graveyard.`). It goes away when the person acts, or with its `×`.
+
 `End turn` still goes through every remaining step (500.1: "Each of these
 phases takes place every turn, even if nothing happens during the phase";
 500.2: every player gets priority in each, so "at the beginning of the end

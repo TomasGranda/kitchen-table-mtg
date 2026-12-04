@@ -142,6 +142,8 @@ function handOwner() {
 function receive(next) {
   const actor = next.legalActions?.[0]?.player ?? null;
   aiActor = !next.game?.result && actor && (next.ai ?? []).includes(actor) ? actor : null;
+  // The computer starts acting: remember the table as the person left it, for the recap.
+  if (aiActor && !recapBase && state?.game && !state.game.result) recapBase = state;
   if (aiActor) next.legalActions = [];
   else if (actor) {
     lastHuman = actor;
@@ -172,6 +174,8 @@ let autoPassHeld = false;
 /** The turn the person asked to end with `End turn`: no more stops in it but answers to the stack. */
 let endingTurn = null;
 const endingMyTurn = (view, me) => endingTurn === view.game.turn && view.game.active === me;
+/** The turn whose "nothing left to play" notice was shown. */
+let autoPassNoticeTurn = null;
 
 /** Whether the person to act should get to decide here (see above). */
 function autoPassStops(view) {
@@ -218,10 +222,24 @@ function scheduleAutoPass() {
     }
     const pass = autoPassAction();
     if (!pass) return;
+    // Leaving the person's own main phase because nothing is left to play:
+    // say so, and keep an undo point there so they can go back to it.
+    const { game } = state;
+    const leavingMain = pass.type === 'pass' && game.active === pass.player && !state.stack?.length
+      && (game.step === 'main1' || game.step === 'main2') && !endingMyTurn(state, pass.player);
+    // Once per turn: leaving main 1 already says the turn is moving on.
+    if (leavingMain && autoPassNoticeTurn !== game.turn) {
+      autoPassNoticeTurn = game.turn;
+      showHint(game.step === 'main2'
+        ? 'Nothing left to play: your turn ends. Undo to stay in your main phase.'
+        : 'Nothing left to play: your turn moves on. Undo to go back to your main phase.');
+    }
     busy = true;
     aiShowedMove = false;
     try {
-      const result = await api('/api/action', { action: pass, checkpoint: false });
+      const result = await api('/api/action', leavingMain
+        ? { action: pass, checkpoint: true, label: `Auto-pass (${game.step === 'main2' ? 'end of turn' : 'leave main phase'})` }
+        : { action: pass, checkpoint: false });
       adopt(result.state, result.error);
     } catch (error) {
       lastError = error.message;
@@ -250,6 +268,49 @@ $('auto-pass').addEventListener('click', () => {
 });
 
 // ---------------------------------------------------------------- computer seats
+
+/**
+ * "While you waited": the table as the person left it when the computer
+ * started acting, the computer's moves since, and the lines shown once the
+ * person has a real decision again (until they act or close it).
+ */
+let recapBase = null;
+let recapMoves = [];
+let recap = null;
+
+/** What changed for the person between two states, in a few plain lines. */
+function buildRecap(before, after, moves) {
+  const me = lastHuman ?? 'you';
+  const lines = moves.slice(-6).map((move) => `${nameOf(move.player)}: ${move.label}`);
+  if (moves.length > 6) lines.unshift(`${moves.length - 6} earlier move${moves.length === 7 ? '' : 's'} are in the log.`);
+  for (const player of players()) {
+    const was = before.life?.[player];
+    const now = after.life?.[player];
+    if (was != null && now != null && was !== now) lines.push(`${nameOf(player)}: ${was} → ${now} life`);
+  }
+  const where = {
+    graveyard: 'went to the graveyard', exile: 'was exiled', hand: 'returned to the hand',
+    library: 'went into a library', command: 'went to the command zone',
+  };
+  for (const object of before.objects ?? []) {
+    if (object.zone !== 'battlefield' || object.controller !== me) continue;
+    const now = after.objects?.find((entry) => entry.id === object.id);
+    if (now?.zone === 'battlefield' && now.controller === me) continue;
+    const fate = !now ? 'is gone'
+      : now.zone === 'battlefield' ? `is now controlled by ${nameOf(now.controller)}`
+        : where[now.zone] ?? `went to the ${now.zone}`;
+    lines.push(`Your ${object.name} ${fate}.`);
+  }
+  return lines.length ? lines : null;
+}
+
+/** Once the person has a real decision again, turn what the computer did into the recap. */
+function settleRecap() {
+  if (!recapBase || aiActor || (!state.game.result && autoPassAction())) return;
+  recap = buildRecap(recapBase, state, recapMoves);
+  recapBase = null;
+  recapMoves = [];
+}
 
 /** A pause after a computer move worth watching (a play, an attack); passes need none. */
 const AI_DELAY_MS = 650;
@@ -293,6 +354,7 @@ async function stepAI() {
 function announceAIMoves(applied) {
   for (const move of applied) {
     if (move.type === 'pass' || /: Add\b|→ \{/.test(move.label ?? '')) continue;
+    recapMoves.push(move);
     const toast = el('div', `toast ai seat-${move.player}`);
     toast.append(el('strong', '', `${nameOf(move.player)} (AI)`), el('span', '', move.label));
     els.toasts.append(toast);
@@ -354,7 +416,14 @@ async function api(url, body) {
 
 function adopt(next, error = '', { quiet = false } = {}) {
   previousState = quiet ? null : state;
+  // A new game or an undo starts over: no recap of the old table.
+  if (quiet) {
+    recapBase = null;
+    recapMoves = [];
+    recap = null;
+  }
   state = receive(next);
+  settleRecap();
   lastError = error ?? '';
   if (!quiet) announceChanges();
   const boxes = quiet ? null : captureBoxes();
@@ -400,6 +469,7 @@ function guarded(fn, label = null) {
     // The person acted: auto-pass may pass for them again (and any other click replaces `End turn`).
     autoPassHeld = false;
     endingTurn = null;
+    recap = null;
     window.clearTimeout(autoPassTimer);
     gestureLabel = typeof label === 'function' ? label(state) : label;
     hideMenu();
@@ -2431,7 +2501,31 @@ function promptText() {
   return '';
 }
 
+/** "While you waited" beside the controls (the centre line's summary column), not above them. */
+function renderRecap() {
+  const slot = $('recap');
+  slot.replaceChildren();
+  if (!recap || aiActor) return;
+  const box = el('section', 'recap');
+  box.setAttribute('aria-label', 'While you waited');
+  const head = el('div', 'recap-head');
+  head.append(el('strong', '', 'While you waited'));
+  const close = el('button', 'recap-close', '×');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close the recap');
+  close.addEventListener('click', () => {
+    recap = null;
+    renderRecap();
+  });
+  head.append(close);
+  const list = el('ul');
+  for (const line of recap) list.append(el('li', '', line));
+  box.append(head, list);
+  slot.append(box);
+}
+
 function renderPrompt() {
+  renderRecap();
   els.prompt.replaceChildren();
   const text = promptText();
   if (text) els.prompt.append(el('p', 'prompt-text', text));
@@ -2571,6 +2665,8 @@ function controlsModel() {
   }
   // The computer plays its own seat: nothing to click until a person must act.
   if (aiActor) return [];
+  // Auto-pass is about to pass: the buttons would be gone before they could be used.
+  if (autoPassAction()) return [];
   if (pending) {
     const { action } = pending;
     let label = 'Confirm';
@@ -2653,7 +2749,10 @@ function renderControls() {
   const priority = state.game.commanderChoices?.[0]?.owner ?? state.game.freeCast?.player ?? state.game.priority;
   if (priority && !state.game.result) {
     const actor = aiActor ?? priority;
-    els.controls.append(el('span', `acting seat-${actor}`, aiActor ? `${nameOf(actor)} (AI) is playing` : `${nameOf(actor)} to act`));
+    const label = aiActor ? `${nameOf(actor)} (AI) is playing`
+      : autoPassAction() ? `${nameOf(actor)}: nothing to do here, passing…`
+        : `${nameOf(actor)} to act`;
+    els.controls.append(el('span', `acting seat-${actor}`, label));
   }
   for (const entry of controlsModel()) {
     const button = el('button', `control ${entry.kind}`, entry.label);
