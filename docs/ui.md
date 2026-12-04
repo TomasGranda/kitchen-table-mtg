@@ -65,10 +65,18 @@ for the opponent or the player across, moss for the left seat, ochre for the
 right seat) with printed zones: a lands row, a row for creatures
 and other permanents, a library pile and a graveyard showing its top card. Life
 is shown on a d20, the mana pool as pips beside it. The hand of the player who
-must act fans out face up at the bottom edge, labelled when it isn't yours;
-every other hand stays face down at the edge of its mat. Card faces are the
-Scryfall `normal` images already in the corpus; a failed image falls back to a
-typed face. Hovering any card shows a large preview on the left.
+must act fans out face up at the bottom edge, labelled when it isn't yours,
+showing about two thirds of each card (name, cost, art and type line);
+hovering a card lifts it whole. While the opening hand is being kept or
+mulliganed (and while cards are put on the bottom), the whole hand is lifted
+and spread so every card can be read at once. Every other hand stays face
+down at the edge of its mat. The page never scrolls: it is clipped to the
+window. Card faces are the Scryfall `normal` images already in the corpus; a
+failed image falls back to a typed face. Hovering any card shows a large
+preview on the side of the window away from that card (on the right for a
+card on the left half), so it never covers what is being read; it closes when
+the card is clicked, and when the table redraws with the pointer no longer on
+a card.
 
 Permanents always sit in three printed, centred rows on their controller's mat,
 and each permanent is in exactly one of them: creatures (any creature, including
@@ -82,6 +90,14 @@ on one line. Cards take the largest size that fits, up to a table-wide
 maximum. With two seats, each player's face-down hand overlays the mat's
 outer edge instead of taking height from it (the bottom one sits at the
 left, clear of the acting player's fan).
+
+Identical noncreature tokens (Treasures, Food, Clues) with nothing on them
+(no counters, damage or attachments) and the same tapped state share one card
+with a brass `×N` count, so fourteen Treasures take one slot. Using the stack
+uses one of its tokens. Creature tokens are never stacked, since each one
+attacks and blocks on its own. On a Commander mat that also has an exile pile,
+the command zone and exile share the second row of the zones column, so the
+column stays within the mat.
 
 ## Playing cards, targets and combat
 
@@ -265,8 +281,10 @@ centre line and the mats keep their height) says what happened:
   (`Your … was exiled.`).
 
 The latest four events show; `Show N earlier` opens the whole list over the
-table (its slot keeps the closed height). It goes away when the person acts,
-or with its `×`.
+table (its slot keeps the closed height). While a spell is held up in the
+stack spotlight, which floats over that column, the box moves to the top of
+the spotlight instead, so it is never hidden exactly when the computer is
+acting. It goes away when the person acts, or with its `×`.
 
 Each stop on another player's turn names what makes it worth stopping:
 `Opponent is attacking: you can respond before blockers are declared, or

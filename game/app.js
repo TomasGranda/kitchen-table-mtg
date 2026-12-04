@@ -1634,10 +1634,16 @@ function runMissiles(shot) {
 
 // ---------------------------------------------------------------- preview & menu
 
-function showPreview(id) {
+/**
+ * The large card preview, on the side of the table away from `anchor` (the
+ * card being looked at), so it never sits on what is being read.
+ */
+function showPreview(id, anchor = null) {
   if (drag?.active) return;
   const card = cardOf(id);
   if (!card.name) return;
+  const box = anchor?.getBoundingClientRect?.();
+  els.preview.classList.toggle('right', Boolean(box) && box.left + box.width / 2 < window.innerWidth / 2);
   els.preview.replaceChildren();
   if (card.image) {
     const image = el('img');
@@ -2018,12 +2024,14 @@ function cardNode(object, where) {
   }
 
   node.addEventListener('pointerdown', (event) => onCardPointerDown(event, object, where));
-  node.addEventListener('mouseenter', () => showPreview(object.id));
+  node.addEventListener('mouseenter', () => showPreview(object.id, node));
   node.addEventListener('mouseleave', hidePreview);
-  node.addEventListener('focus', () => showPreview(object.id));
+  node.addEventListener('focus', () => showPreview(object.id, node));
   node.addEventListener('blur', hidePreview);
   node.addEventListener('click', (event) => {
     event.stopPropagation();
+    // The card is being used: its preview would only cover the table.
+    hidePreview();
     if (busy || performance.now() < suppressClickUntil) return;
     if (pending) {
       if (selectable) {
@@ -2110,6 +2118,37 @@ function ensureMats() {
   els.table.className = `table seats-${wanted.length}`;
 }
 
+/**
+ * Identical noncreature tokens (Treasures, Food, Clues) share one card with a
+ * count, so fourteen Treasures don't crowd a row. Only tokens with nothing on
+ * them and the same tapped state stack; a creature token stays its own card,
+ * since each one attacks and blocks on its own. Using the stack uses its first
+ * token (they're interchangeable).
+ */
+function stackTokens(list) {
+  const out = [];
+  const groups = new Map();
+  for (const object of list) {
+    const plain = object.isToken && !isCreature(object)
+      && !Object.values(object.counters ?? {}).some(Boolean) && !object.damage
+      && object.attachedTo == null && !(state.objects ?? []).some((other) => other.attachedTo === object.id);
+    if (!plain) {
+      out.push({ object, count: 1 });
+      continue;
+    }
+    const key = `${object.name}|${object.status?.tapped ? 'tapped' : 'untapped'}`;
+    const group = groups.get(key);
+    if (group) {
+      group.count += 1;
+      continue;
+    }
+    const entry = { object, count: 1 };
+    groups.set(key, entry);
+    out.push(entry);
+  }
+  return out;
+}
+
 function renderMat(player) {
   const mat = els.table.querySelector(`.mat[data-player="${player}"]`);
   const position = positionOf(player);
@@ -2142,18 +2181,31 @@ function renderMat(player) {
     else if (types.includes('artifact')) rows.artifacts.push(object);
     else rows.main.push(object);
   }
-  const nodes = (list) => list.map((object) => cardNode(object, 'field'));
-  lands.replaceChildren(...nodes(rows.lands));
-  main.replaceChildren(...nodes(rows.main));
-  support.replaceChildren(...nodes([...rows.enchantments, ...rows.artifacts]));
+  const stacked = {
+    lands: stackTokens(rows.lands),
+    main: stackTokens(rows.main),
+    support: stackTokens([...rows.enchantments, ...rows.artifacts]),
+  };
+  const nodes = (list) => list.map(({ object, count }) => {
+    const node = cardNode(object, 'field');
+    if (count > 1) {
+      node.classList.add('stacked');
+      node.append(el('span', 'stack-count', `×${count}`));
+      node.setAttribute('aria-label', `${node.getAttribute('aria-label') ?? object.name}, ${count} identical tokens`);
+    }
+    return node;
+  });
+  lands.replaceChildren(...nodes(stacked.lands));
+  main.replaceChildren(...nodes(stacked.main));
+  support.replaceChildren(...nodes(stacked.support));
   // Card size: empty rows shrink to their printed label, so the rows holding
   // cards share the mat's height (--filled, --empty); each row also fits its
   // cards across (--row-n, a tapped card taking about 1.4 widths).
   const filled = [lands, main, support].filter((row) => row.childElementCount).length;
   field.style.setProperty('--filled', String(Math.max(1, filled)));
   field.style.setProperty('--empty', String(3 - filled));
-  for (const [row, list] of [[lands, rows.lands], [main, rows.main], [support, [...rows.enchantments, ...rows.artifacts]]]) {
-    const width = list.reduce((sum, object) => sum + (object.status?.tapped ? 1.4 : 1), 0);
+  for (const [row, list] of [[lands, stacked.lands], [main, stacked.main], [support, stacked.support]]) {
+    const width = list.reduce((sum, { object }) => sum + (object.status?.tapped ? 1.4 : 1), 0);
     row.style.setProperty('--row-n', String(Math.max(1, width)));
   }
 
@@ -2346,6 +2398,9 @@ function renderHand() {
   const cards = objectsIn('hand', owner);
   els.handLabel.textContent = owner === 'you' ? '' : `${nameOf(owner)}'s hand`;
   els.handLabel.className = `hand-label seat-${owner}`;
+  // Deciding on the opening hand: show every card whole.
+  const opening = (state.legalActions ?? []).some((action) => ['keepHand', 'bottomCards'].includes(action.type));
+  els.hand.classList.toggle('reveal', opening);
   els.hand.replaceChildren(...cards.map((object, index) => {
     const node = cardNode(object, 'hand');
     node.style.setProperty('--fan', String(index - (cards.length - 1) / 2));
@@ -2568,13 +2623,19 @@ function promptText() {
   return '';
 }
 
-/** "While you waited" beside the controls (the centre line's summary column), not above them. */
+/**
+ * "Since your last move" beside the controls (the centre line's summary
+ * column). While a spell is held up in the stack spotlight, which floats over
+ * that column, the recap goes on top of the spotlight instead of under it.
+ */
 function renderRecap() {
   const slot = $('recap');
   slot.replaceChildren();
+  els.spotlight.querySelector('.recap')?.remove();
   if (!recap?.expanded) slot.style.minHeight = '';
   if (!recap || aiActor) return;
-  const box = el('section', `recap${recap.expanded ? ' expanded' : ''}`);
+  const inSpotlight = els.spotlight.classList.contains('show');
+  const box = el('section', `recap${recap.expanded ? ' expanded' : ''}${inSpotlight ? ' in-spotlight' : ''}`);
   box.setAttribute('aria-label', 'Since your last move');
   box.setAttribute('role', 'status');
   const head = el('div', 'recap-head');
@@ -2608,7 +2669,8 @@ function renderRecap() {
     });
     box.append(more);
   }
-  slot.append(box);
+  if (inSpotlight) els.spotlight.prepend(box);
+  else slot.append(box);
 }
 
 function renderPrompt() {
@@ -3537,6 +3599,8 @@ function render() {
   renderDrawer();
   renderZoneView();
   renderWelcome();
+  // A card redrawn under a still pointer gets no mouseleave: don't leave its preview parked.
+  if (!document.querySelector('.card:hover, .card:focus-visible, .zone:hover, .drawer:hover')) hidePreview();
   els.drawerToggle.textContent = `Log (${state.game.log?.length ?? 0})`;
   renderTargetArrows();
   // Cards step forward or tap with a 200 ms transition; follow them once settled.

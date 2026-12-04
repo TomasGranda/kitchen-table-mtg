@@ -33,8 +33,11 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+/* clip, not hidden: a hidden overflow can still be scrolled by focus and
+   scrollIntoView, which shifted the whole table up under the toolbar. */
+html { overflow: clip; }
 body {
-  overflow: hidden;
+  overflow: clip;
   background:
     repeating-linear-gradient(92deg, transparent 0 38px, rgb(0 0 0 / 0.08) 38px 40px, transparent 40px 97px),
     radial-gradient(120% 90% at 50% 50%, var(--table-grain), var(--table));
@@ -360,8 +363,10 @@ button { font: inherit; color: inherit; }
   position: relative;
   display: grid;
   justify-items: center;
-  /* The fan overlaps the bottom mat's edge; hovered cards rise above it. */
-  height: calc(var(--hand-w) * 0.8);
+  /* The fan overlaps the bottom mat's edge; hovered cards rise above it. Its
+     band shows about two thirds of each card (name, cost, art, type line);
+     the rest runs under the bottom edge of the window. */
+  height: calc(var(--hand-w) * 1.02);
   margin-top: -12px;
   z-index: 5;
   pointer-events: none;
@@ -390,6 +395,14 @@ button { font: inherit; color: inherit; }
   --scale: 1.12;
   z-index: 60 !important;
 }
+/* Keep or mulligan, and the cards to put on the bottom: the whole hand is up
+   and readable at once (the mats are still empty then). */
+.hand.reveal .card {
+  --lift: calc(var(--hand-w) * -0.5 + var(--fan) * var(--fan) * 1.5px);
+  --rot: calc(var(--fan) * 1.6deg);
+  margin-inline: calc(var(--hand-w) * -0.06);
+}
+.hand.reveal .card:hover, .hand.reveal .card:focus-visible { --lift: calc(var(--hand-w) * -0.6); --rot: 0deg; }
 .hand .card.actionable { box-shadow: 0 0 0 2px var(--brass), 0 0 16px rgb(227 180 81 / 0.45); }
 .hand-empty { color: var(--paper-dim); font-size: 13px; margin-top: 30px; pointer-events: none; }
 
@@ -639,6 +652,24 @@ body.drag-play.drop-ok .drag-ghost img { box-shadow: 0 0 0 3px var(--brass), 0 2
 /* Restricted mana (Powerstone): a dashed ring marks "artifact spells only". */
 .pip.restricted { outline: 2px dashed #6fb8e0; outline-offset: 1px; }
 
+/* Identical tokens shown once, with how many there are. */
+.card.stacked { box-shadow: 3px -3px 0 -1px #2a2119, 3px -3px 0 0 var(--ink), 6px -6px 0 -1px #2a2119, 6px -6px 0 0 var(--ink); }
+.stack-count {
+  position: absolute;
+  /* On the corner, outside the face, so it never covers the card's name. */
+  top: -9px;
+  right: -9px;
+  z-index: 2;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1b150e;
+  background: var(--brass);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+}
+
 /* ------------------------------------------------------------ zones */
 
 .zones { display: grid; gap: 8px; justify-items: center; justify-content: center; }
@@ -705,6 +736,10 @@ button.zone:hover { border-color: var(--brass); }
 .table.seats-4 .mat.has-command.pos-tr .mat-surface,
 .table.seats-4 .mat.has-command.pos-br .mat-surface { grid-template-columns: 100px minmax(0, 1fr) 80px; }
 .mat.has-command .zones { grid-template-columns: auto auto; gap: 6px; }
+/* With an exile pile too, command and exile share the second row instead of
+   adding a third one that runs off the mat (over the legal notice). */
+.mat.has-command .zones:has(.zone.exile) .zone.command { grid-column: auto; }
+.mat.has-command .zones:has(.zone.exile) .zone.exile { order: 4; }
 .mat.has-command .zone { padding: 4px; }
 .zone.command {
   grid-column: 1 / -1;
@@ -1034,6 +1069,9 @@ body.welcoming .drawer-toggle { visibility: hidden; }
 .recap ol { margin: 3px 0 0; padding-left: 18px; }
 .recap li + li { margin-top: 1px; }
 .recap-more { margin-top: 3px; font-size: 12px; }
+/* On top of the stack spotlight (which ignores clicks), so it stays readable and closable. */
+.recap.in-spotlight { width: 100%; pointer-events: auto; }
+.recap.in-spotlight.expanded { position: static; max-height: 40vh; }
 /* Opened on request: the whole list floats over the table, scrolling if it must. */
 .recap.expanded { position: absolute; top: 0; right: 0; z-index: 30; max-height: min(60vh, 420px); }
 .recap-close {
@@ -1203,6 +1241,9 @@ body.welcoming .drawer-toggle { visibility: hidden; }
   transition: opacity 140ms var(--ease-out), transform 160ms var(--ease-out);
 }
 .preview.show { opacity: 1; transform: translateY(-50%); }
+/* Looking at a card on the left half: the preview opens on the right. */
+.preview.right { left: auto; right: 18px; transform: translateY(-50%) translateX(12px); }
+.preview.right.show { transform: translateY(-50%); }
 .preview img { display: block; width: 100%; border-radius: 14px; box-shadow: 0 18px 40px rgb(0 0 0 / 0.65); outline: 1px solid rgb(255 255 255 / 0.1); }
 .preview-text { display: grid; gap: 6px; padding: 14px; border-radius: 14px; background: #241d16; box-shadow: 0 18px 40px rgb(0 0 0 / 0.65); }
 .preview-text em { color: var(--brass); font-style: normal; font-size: 13px; }
