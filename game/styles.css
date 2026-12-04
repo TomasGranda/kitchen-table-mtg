@@ -933,6 +933,81 @@ button.zone:hover { border-color: var(--brass); }
   background: rgb(0 0 0 / 0.35);
 }
 .ng-field input { width: 14ch; }
+/* ------------------------------------------------------------ welcome */
+/* First visit: one panel on the empty table, straight to "my list vs the computer". */
+body.welcoming .table,
+body.welcoming .toolbar,
+body.welcoming .drawer-toggle { visibility: hidden; }
+.welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  width: min(620px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100vh - 48px);
+  margin: auto;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 28px 30px 24px;
+  border: 1px solid rgb(227 180 81 / 0.35);
+  border-radius: 18px;
+  color: var(--paper);
+  background: var(--noise), linear-gradient(#2a2017, #1c150f);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.6);
+  animation: dialog-in 240ms var(--ease-out);
+}
+.welcome[hidden] { display: none; }
+.welcome h1 { margin: 0; font-size: 32px; line-height: 1.1; letter-spacing: -0.01em; text-wrap: balance; }
+.welcome-lede { margin: 0 0 10px; max-width: 52ch; font-size: 15.5px; line-height: 1.45; text-wrap: pretty; }
+.welcome-label { font-size: 13px; font-weight: 700; }
+.welcome textarea {
+  min-height: 176px;
+  padding: 10px 12px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 10px;
+  resize: vertical;
+  color: var(--paper);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  background: rgb(0 0 0 / 0.35);
+}
+.welcome textarea::placeholder { color: rgb(236 228 206 / 0.55); }
+.welcome textarea:focus-visible,
+.welcome select:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+.welcome-hint { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--paper-dim); }
+.welcome-check:empty { display: none; }
+.welcome-opponent { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--paper-dim); }
+.welcome-opponent[hidden] { display: none; }
+.welcome-opponent select {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 8px;
+  color: var(--paper);
+  font: inherit;
+  background: rgb(0 0 0 / 0.35);
+}
+.welcome-opponent option { color: #1b150e; }
+.welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+.welcome-more { margin: 2px 0 0; font-size: 13px; color: var(--paper-dim); }
+.link-button {
+  padding: 0;
+  border: 0;
+  color: var(--brass);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  cursor: pointer;
+}
+.link-button:hover { color: var(--paper); }
+/* A note on why a click did nothing. */
+.toast.hint span { color: var(--paper); }
+
 /* ------------------------------------------------------------ legal notice */
 /* Fan Content Policy notice: small, in the bottom-right corner (the hand fan is centred, the other hands' backs sit bottom-left). */
 .legal {
@@ -1058,6 +1133,13 @@ button.zone:hover { border-color: var(--brass); }
 .ng-report .ok { color: var(--good); }
 .ng-report .warn { color: #f2c97a; }
 .ng-report .bad { color: var(--bad); font-weight: 600; }
+.ng-summary { margin: 0; font-size: 13px; font-weight: 700; }
+.ng-summary.ok { color: var(--good); }
+.ng-summary.bad { color: var(--bad); }
+.ng-fold { font-size: 12.5px; color: #f2c97a; }
+.ng-fold summary { cursor: pointer; width: fit-content; }
+.ng-fold summary:hover { color: var(--paper); }
+.ng-fold .ng-report { margin-top: 4px; padding-left: 14px; max-height: 9em; overflow: auto; }
 .ng-error { margin: 0; color: var(--bad); font-size: 13px; }
 .ng-error:empty { display: none; }
 .ng-actions { display: flex; align-items: center; gap: 8px; }

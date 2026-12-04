@@ -498,7 +498,10 @@ function findTaps(root, player, symbols, test, cache = new Map()) {
       const variants = options.filter((entry) => entry.objectId === action.objectId).length;
       let score = 1;
       if (missing.some((colors) => gained.some((symbol) => colors.some((color) => symbol.startsWith(`{${color}`))))) score += 10;
-      else if (missing.length) score -= 1;
+      // A needed color can't come from this: tapping it now would waste the
+      // source (measured: Tarnished Citadel tapped for {C}, painless, when
+      // Lightning Bolt needed its painful {R}, so the Bolt couldn't be paid).
+      else if (missing.length) score -= 20;
       // Mana that would be left over is lost (106.4); a source that hurts (Ancient Tomb) only when needed.
       if (symbols.length) score -= Math.max(0, gained.length - stillNeeded) * 3;
       else score += gained.length - 1;
@@ -888,16 +891,42 @@ export function decide(state, player, { budgetMs = 1500 } = {}) {
 }
 
 /**
+ * Plays `player` could make once their mana is tapped, each confirmed by
+ * finding the taps that pay for it (the engine only lists a spell once its
+ * mana is in the pool). Marked `autoPay`: the session taps for them when one
+ * is played (see autoPayTaps). Only at plain priority.
+ */
+export function payableActions(state, player) {
+  const legal = legalActions(state).filter((action) => action.player === player);
+  if (!legal.some((action) => action.type === 'pass') || !legal.some((action) => action.mana)) return [];
+  const cache = new Map();
+  const known = new Set(legal.map(actionKey));
+  return actionsWithMana(state, player, known, cache)
+    .filter((action) => {
+      const payload = complete(state, player, action);
+      return Boolean(findTaps(state, player, costSymbols(state, action), (current) => tryApply(current, payload), cache));
+    })
+    .map((action) => ({ ...action, autoPay: true }));
+}
+
+/**
+ * The mana abilities that pay for `action` (filled in: targets, costs, X),
+ * colors the cost needs first, sources that hurt or sacrifice themselves
+ * last; null when the untapped sources can't pay for it.
+ */
+export function autoPayTaps(state, player, action) {
+  return findTaps(state, player, costSymbols(state, action), (current) => tryApply(current, action))?.taps ?? null;
+}
+
+/**
  * Whether `player` (to act now) has anything to do besides passing: a play,
- * an ability, or a spell that becomes castable once they tap their mana
- * (the engine only lists a spell once its mana is in the pool). Used by the
- * page to pass priority for a person who has nothing to do.
+ * an ability, or a spell that becomes castable once they tap their mana.
+ * Used by the page to pass priority for a person who has nothing to do.
  */
 export function hasPlay(state, player) {
   const actions = legalActions(state).filter((action) => action.player === player);
   if (actions.some((action) => !action.mana && action.type !== 'pass')) return true;
-  if (!actions.some((action) => action.mana)) return false;
-  return actionsWithMana(state, player, new Set()).length > 0;
+  return payableActions(state, player).length > 0;
 }
 
 /** A move that is always legal for the player to act: the quick choice, else passing. */

@@ -3,7 +3,7 @@
 import { applyAction, createGame, debugAddToHand, serializeGame } from './engine.js';
 import { SEATS, STARTING_LIFE } from './cards.js';
 import { deckFromChoice } from './decks.js';
-import { actorOf, decide, fallback, hasPlay } from './ai.js';
+import { actorOf, autoPayTaps, decide, fallback, payableActions } from './ai.js';
 
 const HISTORY_LIMIT = 500;
 
@@ -12,8 +12,11 @@ export function createSession({ catalog, seats = 2 }) {
     catalog, seats: 2, state: null, history: [], setup: null,
     // Seats played by the computer, and the rest of its current plan.
     ai: [], aiQueue: null,
+    // False until a game is set up or played: the page shows its welcome.
+    started: false,
   };
   resetSession(session, seats);
+  session.started = false;
   return session;
 }
 
@@ -58,6 +61,7 @@ export function resetSession(session, seats = session.seats, options = {}) {
   session.seats = count;
   session.ai = ai;
   session.aiQueue = null;
+  session.started = true;
   session.setup = options.decks
     ? { decks: options.decks, seed, startingLife, mulligan, ai }
     : (ai.length ? { ai } : null);
@@ -133,8 +137,24 @@ export function aiStepInSession(session, { limit = 60 } = {}) {
  */
 export function actInSession(session, action, { checkpoint = true, label = null } = {}) {
   const before = session.state;
-  const result = applyAction(before, action);
+  let result = applyAction(before, action);
+  // A play offered as payable (`autoPay`), or "you may pay {X}" answered
+  // yes, without the mana in the pool yet: tap for it, then play it, as one step.
+  const payment = action?.type === 'answerChoice' && action.value === true && before.game.pendingChoice?.request?.payment;
+  if (result.error && (action?.autoPay || payment)) {
+    const taps = autoPayTaps(before, action.player, action);
+    let paid = taps ? before : null;
+    for (const tap of taps ?? []) {
+      const step = applyAction(paid, tap);
+      paid = step.error ? null : step.state;
+      if (!paid) break;
+    }
+    const played = paid ? applyAction(paid, action) : null;
+    if (played && !played.error) result = played;
+    else if (action.autoPay) result = { error: `Not enough untapped mana to pay for ${action.label?.replace(/^Cast /, '') ?? 'that'}` };
+  }
   if (result.error) return { error: result.error };
+  session.started = true;
   if (checkpoint || !session.history.length) {
     const name = typeof label === 'string' && label.trim() ? label.trim().slice(0, 80) : null;
     session.history.push({ state: before, label: name ?? action?.label ?? action?.type ?? 'action' });
@@ -153,6 +173,7 @@ export function debugAddInSession(session, player, name) {
   if (session.history.length > HISTORY_LIMIT) session.history.shift();
   session.state = result.state;
   session.aiQueue = null;
+  session.started = true;
   return { error: null };
 }
 
@@ -171,9 +192,16 @@ export function sessionView(session) {
   view.seats = session.seats;
   view.setup = session.setup;
   view.ai = [...session.ai];
-  // For a person to act: anything to do besides passing (the page's auto-pass).
+  // For a person to act: plays they can pay for by tapping mana (the page
+  // offers them; actInSession taps), and whether they have anything to do
+  // besides passing (the page's auto-pass).
   const actor = view.legalActions[0]?.player ?? null;
-  view.canAct = actor && !session.ai.includes(actor) && !session.state.game.result
-    ? hasPlay(session.state, actor) : false;
+  const human = actor && !session.ai.includes(actor) && !session.state.game.result;
+  view.payable = human ? payableActions(session.state, actor) : [];
+  view.canAct = human
+    ? view.payable.length > 0 || view.legalActions.some((action) => action.player === actor && !action.mana && action.type !== 'pass')
+    : false;
+  // No game played yet in this session: the page shows its welcome.
+  view.welcome = !session.started;
   return view;
 }

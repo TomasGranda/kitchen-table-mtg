@@ -15,7 +15,14 @@ import {
   actInSession, aiStepInSession, createSession, resetSession, sessionView, undoSession,
 } from '../game/session.js';
 import { checkDeck, SAMPLE_DECKS } from '../game/decks.js';
-import { decide as aiDecide, hasPlay as aiHasPlay } from '../game/ai.js';
+import { autoPayTaps as aiAutoPayTaps, decide as aiDecide, hasPlay as aiHasPlay } from '../game/ai.js';
+
+/** The page's view of a game with a person to act (payable plays included). */
+function sessionViewOf(game) {
+  const session = createSession({ catalog });
+  session.state = game;
+  return sessionView(session);
+}
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const catalog = await loadCatalog(path.join(root, 'data', 'oracle-cards.jsonl.gz'));
@@ -3465,6 +3472,43 @@ check('auto-pass support: a play counts when the mana to cast it is still on the
   assert.equal(aiHasPlay(tapped, 'you'), false, 'nothing to pay with');
   const giant = batchGame({ hand: ['Hill Giant'], bf: ['Mountain'] });
   assert.equal(aiHasPlay(giant, 'you'), false, '{3}{R} with one Mountain');
+});
+
+check('auto-pay: a spell payable by tapping lands is offered, and playing it taps and casts as one undo step', () => {
+  const session = createSession({ catalog });
+  assert.equal(sessionView(session).welcome, true, 'nothing played yet');
+  session.state = batchGame({ hand: ['Lightning Bolt'], bf: ['Mountain'], oppBf: ['Hill Giant'] });
+  const view = sessionView(session);
+  const bolt = view.payable.find((entry) => entry.type === 'cast' && entry.label === 'Cast Lightning Bolt');
+  assert.ok(bolt?.autoPay, 'offered with autoPay');
+  assert.ok(!view.legalActions.some((entry) => entry.type === 'cast'), 'not legal until the mana is in the pool');
+  const giant = named(session.state, 'Hill Giant');
+  const field = bolt.fields[0];
+  assert.equal(actInSession(session, { ...bolt, targets: { [field.opId]: giant.id } }).error, null);
+  assert.equal(named(session.state, 'Mountain').status.tapped, true);
+  assert.deepEqual(session.state.stack.map((item) => item.name), ['Lightning Bolt']);
+  assert.equal(session.history.length, 1, 'one undo step for the taps and the cast');
+  assert.equal(sessionView(session).welcome, false);
+  undoSession(session);
+  assert.equal(named(session.state, 'Mountain').status.tapped, false);
+  // Nothing to pay with: a clear error, nothing changes.
+  named(session.state, 'Mountain').status.tapped = true;
+  assert.match(actInSession(session, { ...bolt, targets: { [field.opId]: giant.id } }).error, /Not enough untapped mana to pay for Lightning Bolt/);
+});
+
+check('auto-pay: a land with a painless {C} and a painful colored ability is tapped for the color the spell needs', () => {
+  // Tarnished Citadel: "{T}: Add {C}." and "{T}: Add one mana of any color. This land deals 3 damage to you."
+  const game = batchGame({ hand: ['Lightning Bolt'], bf: ['Tarnished Citadel'] });
+  const bolt = sessionViewOf(game).payable.find((entry) => entry.label === 'Cast Lightning Bolt');
+  assert.ok(bolt, 'payable');
+  const taps = aiAutoPayTaps(game, 'you', { ...bolt, targets: { [bolt.fields[0].opId]: 'opponent' } });
+  assert.deepEqual(taps.map((entry) => entry.manaColor), ['R']);
+});
+
+check('deck check: a list that marks a commander says so, whatever the format checked', () => {
+  const list = 'Commander\n1 Auntie Blyte, Bad Influence\n\nDeck\n10 Mountain';
+  assert.equal(checkDeck(list, catalog, { format: 'constructed' }).listsCommander, true);
+  assert.equal(checkDeck('10 Mountain', catalog).listsCommander, false);
 });
 
 check('AI seats: only computer seats move by themselves, and their moves are not undo points', () => {

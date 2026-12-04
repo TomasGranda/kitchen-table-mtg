@@ -10,7 +10,7 @@ state-based actions follow. How the pieces connect is in
 
 ```powershell
 node scripts/serve-game.js   # http://localhost:4174 (PORT overrides the port)
-node scripts/test-game.js    # 132 game-loop checks (takes minutes)
+node scripts/test-game.js    # 135 game-loop checks (about 10 s)
 ```
 
 The engine does not change `applyPlan`, `/api/card` or any viewer payload.

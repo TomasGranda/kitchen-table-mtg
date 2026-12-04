@@ -31,8 +31,14 @@ that action's own options:
 - **Mana:** the engine wants mana in the pool before a spell is cast, so a
   play is planned as mana abilities plus the spell. It taps the colors the cost
   needs first and avoids leftover mana. Sources that hurt (Ancient Tomb) or
-  sacrifice themselves (Treasure) come last. X is as large as the mana allows;
-  convoke taps creatures when the mana alone can't pay.
+  sacrifice themselves (Treasure) come last, but a source that can't make a
+  color the cost still needs is never tapped first (measured: Tarnished
+  Citadel was tapped for its painless {C} when Lightning Bolt needed its
+  painful {R}, and the Bolt couldn't be paid). X is as large as the mana
+  allows; convoke taps creatures when the mana alone can't pay. The same
+  planner pays for people: `payableActions` lists the plays a person could make
+  by tapping, and `autoPayTaps` taps for the one they play (see
+  [ui.md](ui.md#playing-cards-targets-and-combat)).
 - **Timing:** with an empty stack, it looks for plays in its own main phases
   and during combat, and on someone else's turn at their end step or in
   combat, so instants don't eat its own turn's mana. Anything on the stack can

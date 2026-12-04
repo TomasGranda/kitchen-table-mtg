@@ -7,6 +7,8 @@ actions back; it never decides rules itself (see
 
 Contents:
 
+- [Welcome (first visit)](#welcome-first-visit)
+- [New game dialog](#new-game-dialog)
 - [Layout](#layout)
 - [Playing cards, targets and combat](#playing-cards-targets-and-combat)
 - [The stack spotlight, flights and arrows](#the-stack-spotlight-flights-and-arrows)
@@ -16,6 +18,41 @@ Contents:
 - [Auto-pass](#auto-pass)
 - [Debug: add a card](#debug-add-a-card)
 - [Keyboard](#keyboard)
+
+## Welcome (first visit)
+
+Until a game has been set up or played in the session (`view.welcome`, from
+`session.started` in `game/session.js`; saved with the game in the browser
+build), the table is empty and one panel asks for a deck list. The first-use
+goal (see `PRODUCT.md`) is the visitor's own list playing the computer within
+about two minutes, so the panel holds only that path:
+
+- A paste box. The list is checked as it is typed (`/api/deck/check`). When the
+  list marks a commander (a `Commander` line or `*CMDR*`; the report's
+  `listsCommander`), it is checked again as a Commander deck and the button
+  becomes `Play the computer · Commander, 40 life`.
+- `The computer plays`: a sample deck of the same format (Rorix Bladewing for a
+  Commander list, Mono-Red Burn otherwise), changeable.
+- `Play the computer` starts a two-player game: the list against the computer,
+  London mulligan, a random seed. It is disabled while the list has errors.
+- `No deck handy? Try a sample deck`: Mono-Red Burn against Green Stompy, 20
+  life.
+- `More options` opens the full `New game…` dialog (friends at one computer,
+  four players, seeds).
+
+While the welcome is up, the toolbar and the table are hidden and auto-pass
+never passes (nothing is being played yet).
+
+## New game dialog
+
+Each seat is played by `Human` or `Computer`; with no saved choice every seat
+but yours is a computer. Pasting a list that marks a commander switches the
+game to 40 life, and changing the starting life swaps computer seats' sample
+decks to the matching format (Rorix Bladewing / Mono-Red Burn), so a
+Commander list never meets a 60-card deck by default. Each seat's deck check
+is one line (size, commander, problems to fix), with errors listed in full and
+warnings, cards that can't be cast yet and partly modelled cards folded under
+a count. `Start game` is disabled while a seat's list is empty or has errors.
 
 ## Layout
 
@@ -50,7 +87,20 @@ left, clear of the acting player's fan).
 
 Everything that can be done right now is marked in brass: cards in hand that can
 be played, permanents with an activated ability (mana-only sources get a thinner
-edge), and the player or object a pending choice can pick. Cards are played by
+edge), and the player or object a pending choice can pick.
+
+Mana is tapped for you. The engine only lists a spell once its mana is in the
+pool, so the server also sends `payable`: plays that become legal by tapping
+untapped sources, each confirmed by finding the taps (`payableActions` in
+`game/ai.js`, the computer player's own mana planner). The page offers them
+like any other action; when one is played, `actInSession` taps the sources
+(`autoPayTaps`: the colors the cost needs first, no mana left over, sources that
+hurt or sacrifice themselves last) and plays it as one undo step. Tapping lands
+by hand still works and is used first. "You may pay {X}" answered yes is paid
+the same way. Clicking a card in hand that can't be played says why
+(`You already played a land this turn.`, `… can only be cast in your main
+phase, with the stack empty.`, or `not enough untapped mana, or no legal
+target`). Cards are played by
 dragging them from the hand onto the table. Where the card is dropped never
 chooses anything: a spell with targets then opens the normal selection, even
 when it was dropped on a creature or a player. A target with only one legal
@@ -185,6 +235,12 @@ stops where a decision makes sense:
 - on another player's turn, the end step and combat after attackers are
   declared, when they have an instant-speed play.
 
+At each stop the centre line says why: `Your main phase: cards you can play
+glow. Click one to play it; mana is tapped for you.`, `Opponent is attacking:
+you can respond before blockers are declared, or continue.`, `Opponent's end
+step: you can cast an instant or use an ability now, or continue.`, and so on.
+"Has a play" counts plays payable by tapping mana (see Playing cards).
+
 `End turn` still goes through every remaining step (500.1: "Each of these
 phases takes place every turn, even if nothing happens during the phase";
 500.2: every player gets priority in each, so "at the beginning of the end
@@ -209,7 +265,8 @@ turn` on their own turns and nothing on the computer's.
 
 ## Debug: add a card
 
-`+ Card (debug)` (debug only) puts any catalog card into a hand: type a name
+The button only shows with `?debug` in the address (for example
+`http://localhost:4174/?debug`). `+ Card (debug)` puts any catalog card into a hand: type a name
 (suggestions appear from two letters on; case doesn't matter), pick the hand
 (the one shown at the bottom is preselected) and `Add to hand`. The dialog stays
 open to add more. The card is built exactly as a deck card would be (faces,

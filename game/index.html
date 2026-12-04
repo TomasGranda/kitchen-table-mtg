@@ -33,6 +33,30 @@
     <span class="tool-info" id="seed-info"></span>
   </nav>
 
+  <!-- First visit: straight to "my list against the computer" (shown until a game starts). -->
+  <section class="welcome" id="welcome" aria-labelledby="welcome-title" hidden>
+    <h1 id="welcome-title">Kitchen table</h1>
+    <p class="welcome-lede">Play Magic: The Gathering against the computer, right in your browser. Paste a deck list and you're at the table.</p>
+    <label class="welcome-label" for="welcome-list">Your deck list</label>
+    <textarea id="welcome-list" rows="9" spellcheck="false" autocomplete="off" aria-describedby="welcome-hint welcome-check"
+      placeholder="Commander&#10;1 Auntie Blyte, Bad Influence&#10;&#10;Deck&#10;1 Sol Ring&#10;1 Lightning Bolt&#10;36 Mountain&#10;…"></textarea>
+    <p class="welcome-hint" id="welcome-hint">Paste an export from Moxfield, Archidekt, Arena or MTGO. A "Commander" line, or *CMDR*, marks your commander and starts a Commander game at 40 life.</p>
+    <div class="welcome-check" id="welcome-check" aria-live="polite"></div>
+    <label class="welcome-opponent" id="welcome-opponent" hidden>
+      <span>The computer plays</span>
+      <select id="welcome-opponent-deck"></select>
+    </label>
+    <div class="welcome-actions">
+      <button type="button" class="control primary" id="welcome-play" disabled>Play the computer</button>
+      <button type="button" class="control secondary" id="welcome-sample">No deck handy? Try a sample deck</button>
+    </div>
+    <p class="welcome-more">
+      Playing with friends at this computer, or four players?
+      <button type="button" class="link-button" id="welcome-more">More options</button>
+    </p>
+    <p class="ng-error" id="welcome-error" role="alert"></p>
+  </section>
+
   <!-- Graveyards and exile as cards: playable ones are played with a click. -->
   <section class="zone-view" id="zone-view" aria-labelledby="zone-view-title" hidden>
     <header class="zv-head">

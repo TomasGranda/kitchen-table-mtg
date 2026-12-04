@@ -50,6 +50,7 @@ function scheduleSave(session) {
         seats: session.seats,
         setup: session.setup,
         ai: session.ai,
+        started: session.started,
         state: session.state,
         history: session.history.slice(-SAVED_HISTORY),
       }, SAVE_KEY);
@@ -69,6 +70,8 @@ const ready = (async () => {
   if (saved?.version === 1 && saved.state) {
     Object.assign(session, {
       seats: saved.seats, setup: saved.setup, ai: saved.ai ?? [], state: saved.state, history: saved.history ?? [], aiQueue: null,
+      // Saves from before the welcome existed are games in progress.
+      started: saved.started ?? true,
     });
   }
   return { session, catalog };

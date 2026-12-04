@@ -546,6 +546,8 @@ export function checkDeck(text, catalog, { format = 'constructed' } = {}) {
   return {
     entries, size, errors, warnings, unsupported, notes,
     commanders: entries.filter((entry) => entry.commander).map((entry) => entry.name),
+    // The list marks a commander (a "Commander" line or *CMDR*), whatever the format checked.
+    listsCommander: parsed.entries.some((entry) => entry.commander),
     identity,
   };
 }

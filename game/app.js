@@ -143,7 +143,11 @@ function receive(next) {
   const actor = next.legalActions?.[0]?.player ?? null;
   aiActor = !next.game?.result && actor && (next.ai ?? []).includes(actor) ? actor : null;
   if (aiActor) next.legalActions = [];
-  else if (actor) lastHuman = actor;
+  else if (actor) {
+    lastHuman = actor;
+    // Plays payable by tapping mana join the table's actions; the server taps for them.
+    next.legalActions = [...(next.legalActions ?? []), ...(next.payable ?? [])];
+  }
   return next;
 }
 
@@ -186,6 +190,8 @@ function autoPassAction() {
   if (!autoPassOn || autoPassHeld || !state || aiActor || pending || state.game.result) return null;
   // Never pass without knowing: a server older than auto-pass sends no `canAct`.
   if (typeof state.canAct !== 'boolean') return null;
+  // The welcome is up: nothing is being played yet.
+  if (state.welcome) return null;
   const actions = state.legalActions ?? [];
   // A combat declaration with nothing to choose (no creature can attack or block).
   const gate = actions.find((action) => COMBAT_GATES.includes(action.type));
@@ -1904,8 +1910,40 @@ function cardNode(object, where) {
     }
     if (actions.length === 1) runAction(actions[0]);
     else if (actions.length > 1) openMenu(node, actions);
+    else if (where === 'hand' && !aiActor) showHint(whyNotPlayable(object));
   });
   return node;
+}
+
+/** A short-lived note at the top of the table (why a click did nothing). */
+function showHint(text) {
+  if (!text) return;
+  for (const old of els.toasts.querySelectorAll('.toast.hint')) old.remove();
+  const toast = el('div', 'toast hint');
+  toast.setAttribute('role', 'status');
+  toast.append(el('span', '', text));
+  els.toasts.append(toast);
+  window.setTimeout(() => toast.remove(), 3200);
+}
+
+/** Why a card in the hand has nothing to do right now, in the game's terms. */
+function whyNotPlayable(object) {
+  const owner = handOwner();
+  const acting = (state.legalActions ?? [])[0]?.player;
+  if (acting && acting !== owner) return `${nameOf(acting)} is deciding now.`;
+  if ((state.legalActions ?? []).some((action) => ['answerChoice', 'putTrigger', 'keepHand', 'bottomCards', ...COMBAT_GATES].includes(action.type))) {
+    return 'Finish the current decision first.';
+  }
+  const { game } = state;
+  const ownMain = game.active === owner && (game.step === 'main1' || game.step === 'main2') && !state.stack?.length;
+  if (isLand(object)) {
+    if (game.landPlayed?.[owner]) return 'You already played a land this turn.';
+    return 'Lands are played in your own main phase, with the stack empty.';
+  }
+  const text = cardOf(object.id).oracle_text ?? '';
+  const instantSpeed = (object.types ?? []).includes('instant') || /^flash$/im.test(text);
+  if (!instantSpeed && !ownMain) return `${object.name} can only be cast in your main phase, with the stack empty.`;
+  return `You can't cast ${object.name} now: not enough untapped mana, or no legal target.`;
 }
 
 function cardBack() {
@@ -2356,9 +2394,9 @@ function promptText() {
   if (free) {
     const names = (free.candidates ?? []).map((id) => objectById(id)?.name).filter(Boolean);
     if (free.many) {
-      return `${free.source}: ${nameOf(free.player)} may cast any number of ${names.join(', ')} without paying their mana costs. Click them in the hand, then Done.`;
+      return `${free.source}: ${nameOf(free.player)} may cast any number of ${names.join(', ')} without paying their mana costs. Click them in the exile viewer, then Done.`;
     }
-    return `${free.source}: ${nameOf(free.player)} may cast ${names[0] ?? 'the exiled card'} without paying its mana cost. Click it in the hand, or decline.`;
+    return `${free.source}: ${nameOf(free.player)} may cast ${names[0] ?? 'the exiled card'} without paying its mana cost. Click it in the exile viewer, or decline.`;
   }
   const toCommand = (state.legalActions ?? []).find((a) => a.type === 'commanderToCommand');
   if (toCommand) {
@@ -2377,6 +2415,19 @@ function promptText() {
   if (ward) return `${nameOf(ward.player)} must pay the ward cost or the spell is countered.`;
   const top = state.stack?.at(-1);
   if (top) return `${top.name} is on the stack. ${nameOf(state.game.priority)} can respond or let it resolve.`;
+  // Why the table is waiting here (auto-pass stops only where a play makes sense).
+  const { game } = state;
+  const me = (state.legalActions ?? []).find((action) => action.type === 'pass')?.player;
+  if (me && state.canAct) {
+    if (game.active === me && (game.step === 'main1' || game.step === 'main2')) {
+      return 'Your main phase: cards you can play glow. Click one to play it; mana is tapped for you.';
+    }
+    if (game.active !== me) {
+      if (game.step === 'end') return `${nameOf(game.active)}'s end step: you can cast an instant or use an ability now, or continue.`;
+      if (game.step === 'declareAttackers') return `${nameOf(game.active)} is attacking: you can respond before blockers are declared, or continue.`;
+      if (game.step === 'declareBlockers') return 'Blockers are declared: last chance for an instant before damage, or continue.';
+    }
+  }
   return '';
 }
 
@@ -2658,36 +2709,98 @@ function saveNewGameSettings(settings) {
 const formValue = (name) => ng.form.elements[name]?.value;
 const deckFormat = () => (formValue('life') === '40' ? 'commander' : 'constructed');
 
+/**
+ * A deck check at a glance: one line with the size and commander, errors in
+ * full (they stop the game from starting), and warnings and cards the engine
+ * can't cast yet folded under a count.
+ */
 function renderDeckReport(target, report) {
   target.replaceChildren();
   if (!report) return;
-  const lines = [];
-  lines.push(['ok', `${report.size} cards`]);
-  for (const error of report.errors ?? []) lines.push(['bad', error]);
-  for (const warning of report.warnings ?? []) lines.push(['warn', warning]);
-  for (const entry of report.unsupported ?? []) {
-    lines.push(['warn', `Can't be cast here: ${entry.count}× ${entry.name} — ${entry.reason}`]);
+  const errors = report.errors ?? [];
+  const commanders = report.commanders ?? [];
+  const summary = el('p', `ng-summary ${errors.length ? 'bad' : 'ok'}`,
+    `${report.size} card${report.size === 1 ? '' : 's'}${commanders.length ? ` · Commander: ${commanders.join(' + ')}` : ''}`
+    + (errors.length ? ` · ${errors.length} problem${errors.length === 1 ? '' : 's'} to fix` : ''));
+  target.append(summary);
+  if (errors.length) {
+    const list = el('ul', 'ng-report');
+    for (const error of errors.slice(0, 8)) list.append(el('li', 'bad', error));
+    if (errors.length > 8) list.append(el('li', 'bad', `…and ${errors.length - 8} more`));
+    target.append(list);
   }
-  for (const entry of report.notes ?? []) lines.push(['warn', `${entry.name}: ${entry.note}`]);
-  const list = el('ul', 'ng-report');
-  for (const [kind, text] of lines.slice(0, 14)) list.append(el('li', kind, text));
-  if (lines.length > 14) list.append(el('li', 'warn', `…and ${lines.length - 14} more`));
-  target.append(list);
+  const fold = (label, lines) => {
+    if (!lines.length) return;
+    const details = el('details', 'ng-fold');
+    details.append(el('summary', '', label));
+    const list = el('ul', 'ng-report');
+    for (const line of lines) list.append(el('li', 'warn', line));
+    details.append(list);
+    target.append(details);
+  };
+  const warnings = report.warnings ?? [];
+  fold(`${warnings.length} warning${warnings.length === 1 ? '' : 's'} (the game can still start)`, warnings);
+  const unsupported = report.unsupported ?? [];
+  const count = unsupported.reduce((sum, entry) => sum + entry.count, 0);
+  fold(`${count} card${count === 1 ? '' : 's'} can't be cast yet (they stay in the deck)`,
+    unsupported.map((entry) => `${entry.count}× ${entry.name}: ${entry.reason}`));
+  const notes = report.notes ?? [];
+  fold(`${notes.length} card${notes.length === 1 ? '' : 's'} with partly modelled text`, notes.map((entry) => `${entry.name}: ${entry.note}`));
 }
 
-function checkPasted(seat, text, target) {
+/** Seats whose list has errors (the game can't be set up with them). */
+const seatErrors = {};
+
+function syncStartButton() {
+  const count = Number(formValue('players') ?? 2);
+  ng.start.disabled = SEAT_ORDER[count].some((seat) => seatErrors[seat]);
+  ng.start.title = ng.start.disabled ? 'Fix the problems in red first' : '';
+}
+
+function checkPasted(seat, text, target, onReport = null) {
   window.clearTimeout(checkTimers[seat]);
   checkTimers[seat] = window.setTimeout(async () => {
     if (!text.trim()) {
-      renderDeckReport(target, null);
+      target.replaceChildren(el('p', 'ng-summary bad', 'Paste a list, or pick a sample deck.'));
+      seatErrors[seat] = true;
+      syncStartButton();
       return;
     }
     try {
-      renderDeckReport(target, await api('/api/deck/check', { text, format: deckFormat() }));
+      const report = await api('/api/deck/check', { text, format: deckFormat() });
+      renderDeckReport(target, report);
+      seatErrors[seat] = report.errors.length > 0;
+      syncStartButton();
+      onReport?.(report);
     } catch (error) {
       target.replaceChildren(el('p', 'ng-error', error.message));
     }
   }, 300);
+}
+
+const COMMANDER_DEFAULT = 'cmdr-rorix';
+const CONSTRUCTED_DEFAULT = 'red-burn';
+
+/**
+ * Switch the game's format (starting life 20 or 40). Computer seats playing a
+ * sample deck of the other format get this format's default sample, so a
+ * Commander list doesn't meet a 60-card deck. `focusSeat`'s pasted list
+ * keeps the caret.
+ */
+function switchFormat(life, focusSeat = null) {
+  ng.form.elements.life.value = String(life);
+  const commander = String(life) === '40';
+  for (const seat of aiSeats) {
+    const sample = samples?.find((entry) => entry.id === deckChoices[seat]?.sample);
+    if (!sample || sample.id === 'test') continue;
+    if ((sample.format === 'commander') !== commander) deckChoices[seat] = { sample: commander ? COMMANDER_DEFAULT : CONSTRUCTED_DEFAULT };
+  }
+  renderSeatRows();
+  if (focusSeat) {
+    const area = ng.seats.querySelector(`.seat-${focusSeat} textarea`);
+    area?.focus();
+    area?.setSelectionRange(area.value.length, area.value.length);
+  }
 }
 
 function seatRow(seat) {
@@ -2735,9 +2848,13 @@ function seatRow(seat) {
     text.hidden = !pasting;
     if (pasting) {
       deckChoices[seat] = { text: text.value };
-      about.textContent = 'One card per line, as exported by Moxfield, Arena or MTGO. A "Sideboard" line ends the deck.';
-      checkPasted(seat, text.value, report);
+      about.textContent = 'One card per line, as exported by Moxfield, Arena or MTGO. A "Commander" line marks the commander; a "Sideboard" line ends the deck.';
+      // A list that names a commander is a Commander deck: switch the game to 40 life.
+      checkPasted(seat, text.value, report, (result) => {
+        if (result.listsCommander && formValue('life') !== '40') switchFormat(40, seat);
+      });
     } else {
+      seatErrors[seat] = false;
       deckChoices[seat] = { sample: select.value };
       const sample = samples.find((entry) => entry.id === select.value);
       about.textContent = sample?.description ?? '';
@@ -2753,11 +2870,11 @@ function seatRow(seat) {
     if (sample?.format === 'commander' && formValue('life') !== '40') {
       // Picking a Commander deck switches the game to Commander (40 life).
       deckChoices[seat] = { sample: select.value };
-      ng.form.elements.life.value = '40';
-      renderSeatRows();
+      switchFormat(40);
       return;
     }
     sync();
+    syncStartButton();
   });
   text.addEventListener('input', sync);
   row.append(head, about, text, report);
@@ -2782,7 +2899,8 @@ async function openNewGame() {
   const saved = loadNewGameSettings();
   const setup = state?.setup;
   deckChoices = { ...(saved.decks ?? {}), ...(setup?.decks ?? {}) };
-  aiSeats = new Set(state?.ai?.length ? state.ai : (saved.ai ?? []));
+  // Most people play the computer: every seat but yours is a computer unless chosen otherwise.
+  aiSeats = new Set(state?.ai?.length ? state.ai : (saved.ai ?? ['opponent', 'left', 'across', 'right']));
   ng.form.elements.players.value = String(players().length === 4 ? 4 : 2);
   ng.form.elements.life.value = String(setup?.startingLife ?? saved.startingLife ?? 20);
   ng.form.elements.seed.value = '';
@@ -2792,8 +2910,8 @@ async function openNewGame() {
   ng.dialog.showModal();
 }
 
-async function startNewGame(body) {
-  ng.error.textContent = '';
+async function startNewGame(body, errorTarget = ng.error) {
+  errorTarget.textContent = '';
   ng.start.disabled = true;
   try {
     const next = await api('/api/new', body);
@@ -2806,10 +2924,11 @@ async function startNewGame(body) {
     adopt(next, '', { quiet: true });
     return true;
   } catch (error) {
-    ng.error.textContent = error.message;
+    errorTarget.textContent = error.message;
     return false;
   } finally {
     ng.start.disabled = false;
+    syncStartButton();
   }
 }
 
@@ -2831,8 +2950,8 @@ ng.form.addEventListener('submit', async (event) => {
 });
 for (const input of ng.form.querySelectorAll('input[name="players"]')) input.addEventListener('change', renderSeatRows);
 for (const input of ng.form.querySelectorAll('input[name="life"]')) {
-  // The size limits depend on the format; re-check pasted lists.
-  input.addEventListener('change', renderSeatRows);
+  // The size limits depend on the format; re-check pasted lists, and match computer seats' sample decks.
+  input.addEventListener('change', () => switchFormat(input.value));
 }
 $('ng-cancel').addEventListener('click', () => ng.dialog.close());
 $('ng-quick').addEventListener('click', async () => {
@@ -2841,6 +2960,106 @@ $('ng-quick').addEventListener('click', async () => {
   if (await startNewGame({ players: count, ai })) ng.dialog.close();
 });
 ng.open.addEventListener('click', () => openNewGame());
+ng.dialog.addEventListener('close', () => renderWelcome());
+
+// ---------------------------------------------------------------- welcome (first visit)
+// Until a game is set up or played, the table shows one panel: paste a list,
+// play the computer. The deck is checked as it is typed; a list that names a
+// commander starts a Commander game (40 life) against a Commander sample.
+
+const wc = {
+  root: $('welcome'),
+  list: $('welcome-list'),
+  check: $('welcome-check'),
+  opponent: $('welcome-opponent'),
+  opponentDeck: $('welcome-opponent-deck'),
+  play: $('welcome-play'),
+  sample: $('welcome-sample'),
+  more: $('welcome-more'),
+  error: $('welcome-error'),
+};
+let welcomeFormat = 'constructed';
+let welcomeTimer = null;
+
+function renderWelcome() {
+  const welcoming = Boolean(state?.welcome) && !state?.game?.result;
+  document.body.classList.toggle('welcoming', welcoming);
+  wc.root.hidden = !welcoming || ng.dialog.open;
+  if (welcoming && !samples) {
+    api('/api/decks').then((result) => {
+      samples ??= result.samples;
+      fillWelcomeOpponents();
+    }).catch(() => {});
+  }
+}
+
+/** The computer's deck: sample decks of the pasted list's format. */
+function fillWelcomeOpponents() {
+  if (!samples) return;
+  const options = samples.filter((sample) => sample.id !== 'test' && (sample.format === 'commander') === (welcomeFormat === 'commander'));
+  const keep = wc.opponentDeck.value;
+  wc.opponentDeck.replaceChildren(...options.map((sample) => {
+    const option = el('option', '', sample.commanders?.length ? `${sample.name}` : `${sample.name} · ${sample.size} cards`);
+    option.value = sample.id;
+    return option;
+  }));
+  const fallback = welcomeFormat === 'commander' ? COMMANDER_DEFAULT : CONSTRUCTED_DEFAULT;
+  wc.opponentDeck.value = options.some((sample) => sample.id === keep) ? keep : fallback;
+}
+
+function checkWelcomeList() {
+  window.clearTimeout(welcomeTimer);
+  wc.error.textContent = '';
+  const text = wc.list.value;
+  if (!text.trim()) {
+    renderDeckReport(wc.check, null);
+    wc.opponent.hidden = true;
+    wc.play.disabled = true;
+    wc.play.textContent = 'Play the computer';
+    return;
+  }
+  welcomeTimer = window.setTimeout(async () => {
+    try {
+      let report = await api('/api/deck/check', { text, format: 'constructed' });
+      welcomeFormat = 'constructed';
+      if (report.listsCommander) {
+        report = await api('/api/deck/check', { text, format: 'commander' });
+        welcomeFormat = 'commander';
+      }
+      if (wc.list.value !== text) return;
+      renderDeckReport(wc.check, report);
+      fillWelcomeOpponents();
+      wc.opponent.hidden = false;
+      wc.play.disabled = report.errors.length > 0;
+      wc.play.textContent = welcomeFormat === 'commander' ? 'Play the computer · Commander, 40 life' : 'Play the computer';
+    } catch (error) {
+      wc.check.replaceChildren(el('p', 'ng-error', error.message));
+    }
+  }, 250);
+}
+
+async function startFromWelcome(decks, startingLife) {
+  const settings = { decks, startingLife, mulligan: true, ai: ['opponent'] };
+  wc.play.disabled = true;
+  wc.sample.disabled = true;
+  const started = await startNewGame({ players: 2, ...settings, seed: null }, wc.error);
+  wc.sample.disabled = false;
+  if (started) saveNewGameSettings({ ...settings, decks: { ...loadNewGameSettings().decks, ...decks } });
+  else checkWelcomeList();
+}
+
+wc.list.addEventListener('input', checkWelcomeList);
+wc.play.addEventListener('click', () => startFromWelcome(
+  { you: { text: wc.list.value }, opponent: { sample: wc.opponentDeck.value } },
+  welcomeFormat === 'commander' ? 40 : 20,
+));
+wc.sample.addEventListener('click', () => startFromWelcome(
+  { you: { sample: 'red-burn' }, opponent: { sample: 'green-stompy' } }, 20,
+));
+wc.more.addEventListener('click', () => openNewGame());
+
+// Debug tools (add any card to a hand) only with ?debug in the address.
+$('debug-add-open').hidden = !new URLSearchParams(location.search).has('debug');
 
 // ---------------------------------------------------------------- debug: add a card to a hand
 
@@ -3131,6 +3350,7 @@ function render() {
   renderControls();
   renderDrawer();
   renderZoneView();
+  renderWelcome();
   els.drawerToggle.textContent = `Log (${state.game.log?.length ?? 0})`;
   renderTargetArrows();
   // Cards step forward or tap with a 200 ms transition; follow them once settled.

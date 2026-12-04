@@ -94,6 +94,6 @@ change. Nothing runs on a server. See [static-build.md](static-build.md).
 ## Tests
 
 - `node scripts/test-resolution.js`: 324 checks on the core (`src/`).
-- `node scripts/test-game.js`: 132 checks on the engine, session, decks and AI.
+- `node scripts/test-game.js`: 135 checks on the engine, session, decks and AI.
 
 Both read `data/oracle-cards.jsonl.gz` and take minutes.
