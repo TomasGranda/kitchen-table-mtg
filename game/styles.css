@@ -161,9 +161,12 @@ button { font: inherit; color: inherit; }
    gets wider than the field, so it stays on one line. */
 .row {
   --row-n: 1;
+  /* This row's share of the height: --w of --wsum (the weights of the rows
+     with cards; app.js gives creatures the largest, lands the smallest). */
+  --w: 1;
   --card-w: min(
     var(--card-max),
-    calc(((100cqh - 8px - var(--empty) * 30px) / var(--filled) - 8px) / 1.397),
+    calc((100cqh - 8px - var(--empty) * 30px - var(--filled) * 8px) * var(--w) / var(--wsum, var(--filled)) / 1.397),
     calc((100cqw - 12px) / var(--row-n) - 6px)
   );
   display: flex;
@@ -389,10 +392,15 @@ button { font: inherit; color: inherit; }
   --lift: calc(var(--fan) * var(--fan) * 2.2px);
   box-shadow: 0 -2px 10px rgb(0 0 0 / 0.45);
 }
+/* Pointing at a hand card zooms it to a readable size (--hand-zoom, set by
+   app.js for about 250px of width) with its bottom edge at the window's
+   bottom; it is the card's preview, so no second copy opens beside it. With
+   the origin 20% below the card, a zoom Z on a card of height H showing
+   about 0.7H moves its bottom by (0.2Z - 0.2)H, which the lift takes back. */
 .hand .card:hover, .hand .card:focus-visible {
-  --lift: calc(var(--hand-w) * -0.42);
+  --scale: var(--hand-zoom, 1.12);
+  --lift: calc(var(--hand-w) * 1.397 * (0.2 * var(--scale) - 0.5));
   --rot: 0deg;
-  --scale: 1.12;
   z-index: 60 !important;
 }
 /* Keep or mulligan, and the cards to put on the bottom: the whole hand is up
@@ -402,7 +410,7 @@ button { font: inherit; color: inherit; }
   --rot: calc(var(--fan) * 1.6deg);
   margin-inline: calc(var(--hand-w) * -0.06);
 }
-.hand.reveal .card:hover, .hand.reveal .card:focus-visible { --lift: calc(var(--hand-w) * -0.6); --rot: 0deg; }
+.hand.reveal .card:hover, .hand.reveal .card:focus-visible { --lift: calc(var(--hand-w) * 1.397 * (0.2 * var(--scale) - 0.5)); --rot: 0deg; }
 .hand .card.actionable { box-shadow: 0 0 0 2px var(--brass), 0 0 16px rgb(227 180 81 / 0.45); }
 .hand-empty { color: var(--paper-dim); font-size: 13px; margin-top: 30px; pointer-events: none; }
 
@@ -881,7 +889,8 @@ button.zone:hover { border-color: var(--brass); }
 .prompt { display: grid; gap: 6px; justify-items: center; text-align: center; }
 .prompt-text { margin: 0; font-size: 13px; color: var(--paper); text-wrap: pretty; max-width: 52ch; }
 .prompt-error { margin: 0; font-size: 12px; color: var(--bad); }
-.prompt-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+/* Wraps within the centre, clear of the spotlight on the right edge. */
+.prompt-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: min(64ch, 44vw); }
 .x-input { font-size: 13px; }
 .x-input input { width: 64px; margin-left: 6px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--brass-deep); background: #0f0c09; color: var(--paper); }
 .damage-title { font-size: 12px; color: var(--paper-dim); }
@@ -913,7 +922,9 @@ button.zone:hover { border-color: var(--brass); }
 .control:disabled, .tool:disabled { opacity: 0.45; cursor: not-allowed; }
 .chip { padding: 4px 10px; background: rgb(255 255 255 / 0.1); font-size: 12px; }
 .chip:hover, .chip.on { background: rgb(227 180 81 / 0.3); }
-.chip.on { box-shadow: 0 0 0 1px var(--brass); }
+/* Chosen: filled brass with a check, not just an outline. */
+.chip.on { background: var(--brass); color: #1b150e; font-weight: 700; box-shadow: 0 0 0 1px var(--brass); }
+.chip.on::before { content: '✓ '; }
 
 /* ------------------------------------------------------------ toolbar */
 
@@ -1070,7 +1081,7 @@ body.welcoming .drawer-toggle { visibility: hidden; }
 .recap li + li { margin-top: 1px; }
 .recap-more { margin-top: 3px; font-size: 12px; }
 /* On top of the stack spotlight (which ignores clicks), so it stays readable and closable. */
-.recap.in-spotlight { width: 100%; pointer-events: auto; }
+.recap.in-spotlight { width: min(340px, 30vw); max-height: min(32vh, 230px); justify-self: end; pointer-events: auto; }
 .recap.in-spotlight.expanded { position: static; max-height: 40vh; }
 /* Opened on request: the whole list floats over the table, scrolling if it must. */
 .recap.expanded { position: absolute; top: 0; right: 0; z-index: 30; max-height: min(60vh, 420px); }
@@ -1228,22 +1239,21 @@ body.welcoming .drawer-toggle { visibility: hidden; }
 
 /* ------------------------------------------------------------ overlays */
 
+/* Placed by app.js beside the card being looked at, where it covers the
+   least of the recap, life totals, spotlight, prompt and buttons. */
 .preview {
   position: fixed;
   left: 18px;
-  top: 50%;
+  top: 44px;
   /* Above the zone viewer (46). */
   z-index: 47;
   width: min(300px, 26vw);
-  transform: translateY(-50%) translateX(-12px);
+  transform: scale(0.97);
   opacity: 0;
   pointer-events: none;
   transition: opacity 140ms var(--ease-out), transform 160ms var(--ease-out);
 }
-.preview.show { opacity: 1; transform: translateY(-50%); }
-/* Looking at a card on the left half: the preview opens on the right. */
-.preview.right { left: auto; right: 18px; transform: translateY(-50%) translateX(12px); }
-.preview.right.show { transform: translateY(-50%); }
+.preview.show { opacity: 1; transform: none; }
 .preview img { display: block; width: 100%; border-radius: 14px; box-shadow: 0 18px 40px rgb(0 0 0 / 0.65); outline: 1px solid rgb(255 255 255 / 0.1); }
 .preview-text { display: grid; gap: 6px; padding: 14px; border-radius: 14px; background: #241d16; box-shadow: 0 18px 40px rgb(0 0 0 / 0.65); }
 .preview-text em { color: var(--brass); font-style: normal; font-size: 13px; }

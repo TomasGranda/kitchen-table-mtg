@@ -1635,15 +1635,36 @@ function runMissiles(shot) {
 // ---------------------------------------------------------------- preview & menu
 
 /**
- * The large card preview, on the side of the table away from `anchor` (the
- * card being looked at), so it never sits on what is being read.
+ * How much a pointed-at hand card zooms: to about 250px wide, where its
+ * printed text is readable, but never taller than 60% of the window.
+ */
+function sizeHandZoom() {
+  const width = els.hand.querySelector('.card')?.offsetWidth;
+  if (!width) return;
+  const zoom = Math.max(1.12, Math.min(250 / width, (window.innerHeight * 0.6) / (width * 1.397)));
+  els.hand.style.setProperty('--hand-zoom', zoom.toFixed(3));
+}
+window.addEventListener('resize', sizeHandZoom);
+
+// Where the pointer really is, and where it was at the last redraw. A redraw
+// can slide a card under a pointer that hasn't moved; the browser then reports
+// the pointer "entering" that card, but the person didn't point at it.
+let pointer = { x: -1, y: -1 };
+let pointerAtRender = null;
+document.addEventListener('pointermove', (event) => { pointer = { x: event.clientX, y: event.clientY }; }, { capture: true, passive: true });
+const pointerStill = () => pointerAtRender != null && pointer.x === pointerAtRender.x && pointer.y === pointerAtRender.y;
+
+/** What the preview must never cover: the recap, life totals, the stack spotlight, the prompt and buttons. */
+const PREVIEW_AVOID = '.recap, .die, .spot-lead, #controls, #prompt';
+
+/**
+ * The large card preview, beside `anchor` (the card being looked at), on the
+ * side and height that cover the least of what the person is reading.
  */
 function showPreview(id, anchor = null) {
   if (drag?.active) return;
   const card = cardOf(id);
   if (!card.name) return;
-  const box = anchor?.getBoundingClientRect?.();
-  els.preview.classList.toggle('right', Boolean(box) && box.left + box.width / 2 < window.innerWidth / 2);
   els.preview.replaceChildren();
   if (card.image) {
     const image = el('img');
@@ -1655,11 +1676,49 @@ function showPreview(id, anchor = null) {
     text.append(el('strong', '', card.name), el('em', '', card.type_line ?? ''), el('p', '', card.oracle_text ?? ''));
     els.preview.append(text);
   }
+  els.preview.dataset.id = String(id);
+  placePreview(anchor, Boolean(card.image));
   els.preview.classList.add('show');
+}
+
+function placePreview(anchor, isImage) {
+  const node = els.preview;
+  const width = node.offsetWidth;
+  const height = isImage ? width * (88 / 63) : node.offsetHeight;
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const box = anchor?.getBoundingClientRect?.() ?? { left: W / 2, right: W / 2, top: H / 2, bottom: H / 2, width: 0, height: 0 };
+  const clampY = (y) => Math.max(44, Math.min(H - height - 8, y));
+  const clampX = (x) => Math.max(8, Math.min(W - width - 8, x));
+  const midY = box.top + box.height / 2 - height / 2;
+  const gap = 14;
+  const xs = [box.right + gap, box.left - gap - width, 18, W - width - 18];
+  const ys = [clampY(midY), clampY(box.top - height - gap), clampY(box.bottom + gap), clampY(44), clampY(H - height - 8)];
+  const avoid = [...document.querySelectorAll(PREVIEW_AVOID)]
+    .filter((other) => other.offsetParent !== null || other.closest('.spotlight.show'))
+    .map((other) => other.getBoundingClientRect());
+  const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
+    * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  let best = null;
+  for (const rawX of xs) {
+    for (const y of ys) {
+      const x = clampX(rawX);
+      const rect = { left: x, right: x + width, top: y, bottom: y + height };
+      // Covering the card itself is the worst; then whatever must stay readable;
+      // then, a little, being far from the card.
+      const cost = overlap(rect, box) * 4
+        + avoid.reduce((sum, other) => sum + overlap(rect, other), 0)
+        + (Math.abs(x + width / 2 - (box.left + box.width / 2)) + Math.abs(y - midY)) * 2;
+      if (!best || cost < best.cost) best = { cost, x, y };
+    }
+  }
+  node.style.left = `${Math.round(best.x)}px`;
+  node.style.top = `${Math.round(best.y)}px`;
 }
 
 function hidePreview() {
   els.preview.classList.remove('show');
+  delete els.preview.dataset.id;
 }
 
 function hideMenu() {
@@ -2024,9 +2083,19 @@ function cardNode(object, where) {
   }
 
   node.addEventListener('pointerdown', (event) => onCardPointerDown(event, object, where));
-  node.addEventListener('mouseenter', () => showPreview(object.id, node));
+  // A hand card is read by lifting it (it zooms to a readable size), so it
+  // gets no second copy beside it. Elsewhere the preview opens only once the
+  // pointer has really moved onto the card.
+  if (where !== 'hand') {
+    const look = () => {
+      if (pointerStill() || els.preview.dataset.id === String(object.id)) return;
+      showPreview(object.id, node);
+    };
+    node.addEventListener('mouseenter', look);
+    node.addEventListener('pointermove', look);
+    node.addEventListener('focus', () => showPreview(object.id, node));
+  }
   node.addEventListener('mouseleave', hidePreview);
-  node.addEventListener('focus', () => showPreview(object.id, node));
   node.addEventListener('blur', hidePreview);
   node.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -2204,10 +2273,17 @@ function renderMat(player) {
   const filled = [lands, main, support].filter((row) => row.childElementCount).length;
   field.style.setProperty('--filled', String(Math.max(1, filled)));
   field.style.setProperty('--empty', String(3 - filled));
+  // Creatures are what the game is fought over: their row gets the largest
+  // share of the height, lands the smallest.
+  const weights = new Map([[main, 1.5], [support, 1], [lands, 0.8]]);
+  let weightSum = 0;
   for (const [row, list] of [[lands, stacked.lands], [main, stacked.main], [support, stacked.support]]) {
     const width = list.reduce((sum, { object }) => sum + (object.status?.tapped ? 1.4 : 1), 0);
     row.style.setProperty('--row-n', String(Math.max(1, width)));
+    row.style.setProperty('--w', String(weights.get(row)));
+    if (row.childElementCount) weightSum += weights.get(row);
   }
+  field.style.setProperty('--wsum', String(weightSum || 1));
 
   const backs = mat.querySelector('.backs');
   const hand = objectsIn('hand', player);
@@ -2334,7 +2410,7 @@ function renderZones(element, player) {
     const face = cardFace(top, cardOf(top.id));
     face.classList.add('pile-card');
     slot.append(face);
-    graveyardZone.addEventListener('mouseenter', () => showPreview(top.id));
+    graveyardZone.addEventListener('mouseenter', () => { if (!pointerStill()) showPreview(top.id, graveyardZone); });
     graveyardZone.addEventListener('mouseleave', hidePreview);
   }
   slot.append(el('span', 'count', graveyard.length));
@@ -2357,7 +2433,7 @@ function renderZones(element, player) {
     face.classList.add('pile-card');
     exileSlot.append(face, el('span', 'count', exiled.length));
     exileZone.append(exileSlot);
-    exileZone.addEventListener('mouseenter', () => showPreview(last.id));
+    exileZone.addEventListener('mouseenter', () => { if (!pointerStill()) showPreview(last.id, exileZone); });
     exileZone.addEventListener('mouseleave', hidePreview);
     exileZone.addEventListener('click', () => openZoneView('exile', player));
     markPlayable(exileZone, exiled);
@@ -2401,6 +2477,7 @@ function renderHand() {
   // Deciding on the opening hand: show every card whole.
   const opening = (state.legalActions ?? []).some((action) => ['keepHand', 'bottomCards'].includes(action.type));
   els.hand.classList.toggle('reveal', opening);
+  requestAnimationFrame(sizeHandZoom);
   els.hand.replaceChildren(...cards.map((object, index) => {
     const node = cardNode(object, 'hand');
     node.style.setProperty('--fan', String(index - (cards.length - 1) / 2));
@@ -3536,7 +3613,7 @@ function renderDrawer() {
       for (const object of cards) {
         const item = el('li', '', object.name);
         item.tabIndex = 0;
-        item.addEventListener('mouseenter', () => showPreview(object.id));
+        item.addEventListener('mouseenter', () => showPreview(object.id, item));
         item.addEventListener('mouseleave', hidePreview);
         list.append(item);
       }
@@ -3554,7 +3631,7 @@ function renderDrawer() {
           const note = permit ? ` — may be played${source ? ` (${source})` : ''}${permit.nextTurn ? ' until the end of next turn' : ' this turn'}` : time;
           const item = el('li', '', `${object.name}${note}`);
           item.tabIndex = 0;
-          item.addEventListener('mouseenter', () => showPreview(object.id));
+          item.addEventListener('mouseenter', () => showPreview(object.id, item));
           item.addEventListener('mouseleave', hidePreview);
           exileList.append(item);
         }
@@ -3599,8 +3676,14 @@ function render() {
   renderDrawer();
   renderZoneView();
   renderWelcome();
-  // A card redrawn under a still pointer gets no mouseleave: don't leave its preview parked.
-  if (!document.querySelector('.card:hover, .card:focus-visible, .zone:hover, .drawer:hover')) hidePreview();
+  // A card redrawn under a still pointer gets no mouseleave: keep the preview
+  // only while the pointer (or focus) is still on that same card.
+  const looked = document.elementFromPoint(pointer.x, pointer.y)?.closest('[data-object-id]')?.dataset.objectId;
+  const focused = document.querySelector('.card:focus-visible')?.dataset.objectId;
+  if (!els.preview.dataset.id || ![looked, focused].includes(els.preview.dataset.id)) {
+    if (!document.querySelector('.zone:hover, .drawer:hover, .zone-view:hover')) hidePreview();
+  }
+  pointerAtRender = { ...pointer };
   els.drawerToggle.textContent = `Log (${state.game.log?.length ?? 0})`;
   renderTargetArrows();
   // Cards step forward or tap with a 200 ms transition; follow them once settled.
