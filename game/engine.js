@@ -189,6 +189,9 @@ function resolutionDraft(state) {
 }
 
 function log(state, message) {
+  // A running count of messages: the log keeps only the last 300, so the view
+  // tells which entries are new by this number, not by the log's length.
+  state.game.logSeq = (state.game.logSeq ?? state.game.log.length) + 1;
   state.game.log.push(message);
   if (state.game.log.length > 300) state.game.log.shift();
 }

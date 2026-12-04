@@ -248,15 +248,30 @@ play, it says so once per turn (`Nothing left to play: your turn moves on.
 Undo to go back to your main phase.`) and that pass is an undo point
 (`Undo: Auto-pass (end of turn)`), so one click brings the main phase back.
 
-**While you waited.** When a computer seat starts acting, the page keeps the
-table as the person left it and collects the computer's moves. As soon as the
-person has a real decision again (not a stop auto-pass is about to skip), a
+**Since your last move.** When a computer seat starts acting, the page keeps
+the table as the person left it and collects the computer's moves. As soon as
+the person has a real decision again (not a stop auto-pass is about to skip), a
 compact box beside the controls (the centre line's summary column, so the
-centre line and the mats keep their height) lists what happened: the computer's last six moves
-(`Opponent: Cast Volcanic Hammer → Heartless Hidetsugu`, `Opponent: Attacks
-with Rorix Bladewing`), every life total that changed (`You: 40 → 37 life`)
-and each of the person's permanents that left (`Your Heartless Hidetsugu went
-to the graveyard.`). It goes away when the person acts, or with its `×`.
+centre line and the mats keep their height) says what happened:
+
+- first, every life total that changed (`Life: You 40 → 37`);
+- then the events in order, read from the log since that moment (the engine's
+  `logSeq` counts every message, so entries past the log's 300-line cap are
+  still found) and put in players' words, with their cause: `Opponent cast
+  Hulking Bugbear.`, `Opponent: Attacks with Hulking Bugbear.`, `Hulking
+  Bugbear hit you for 3.`, `Volcanic Hammer dealt 3 damage to Heartless
+  Hidetsugu.`, `Heartless Hidetsugu died.`, sacrifices and discards;
+- last, any of the person's permanents that left in a way the log didn't say
+  (`Your … was exiled.`).
+
+The latest four events show; `Show N earlier` opens the whole list over the
+table (its slot keeps the closed height). It goes away when the person acts,
+or with its `×`.
+
+Each stop on another player's turn names what makes it worth stopping:
+`Opponent is attacking: you can respond before blockers are declared, or
+continue. You can play: Laughing Mad, Abrade.` Combat stops only when there
+are attackers (`declares 0 attackers` is no reason to stop).
 
 `End turn` still goes through every remaining step (500.1: "Each of these
 phases takes place every turn, even if nothing happens during the phase";

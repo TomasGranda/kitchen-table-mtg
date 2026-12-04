@@ -30,7 +30,7 @@ git: fetch it once after cloning. `PORT` overrides the port.
 Tests:
 
 ```powershell
-node scripts/test-game.js         # 135 checks, ~10 s: game engine, session, decks, computer players
+node scripts/test-game.js         # 136 checks, ~10 s: game engine, session, decks, computer players
 node scripts/test-resolution.js   # 324 checks, ~5 min: the card-text resolution core
 npm test                          # both
 ```

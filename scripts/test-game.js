@@ -3505,6 +3505,16 @@ check('auto-pay: a land with a painless {C} and a painful colored ability is tap
   assert.deepEqual(taps.map((entry) => entry.manaColor), ['R']);
 });
 
+check('logSeq counts every log message, also after the log keeps only its last 300', () => {
+  let game = batchGame({});
+  const start = game.game.logSeq;
+  assert.ok(start >= game.game.log.length);
+  game = passUntil(game, (next) => next.game.logSeq > 400 || Boolean(next.game.result), 5000);
+  assert.ok(game.game.logSeq > 400, `logged ${game.game.logSeq} messages`);
+  assert.equal(game.game.log.length, 300, 'the log keeps its last 300');
+  assert.ok(game.game.logSeq > game.game.log.length, 'the count goes on past the cap');
+});
+
 check('deck check: a list that marks a commander says so, whatever the format checked', () => {
   const list = 'Commander\n1 Auntie Blyte, Bad Influence\n\nDeck\n10 Mountain';
   assert.equal(checkDeck(list, catalog, { format: 'constructed' }).listsCommander, true);

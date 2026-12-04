@@ -185,8 +185,33 @@ function autoPassStops(view) {
   if (top) return top.controller !== me && view.canAct;
   if (!view.canAct || endingMyTurn(view, me)) return false;
   if (game.active === me) return game.step === 'main1' || game.step === 'main2';
-  return game.step === 'end' || game.step === 'declareBlockers'
-    || (game.step === 'declareAttackers' && Boolean(game.combat?.attackersDeclared));
+  // Combat only matters when someone attacks: "declares 0 attackers" is no reason to stop.
+  const attacking = (game.combat?.attackers?.length ?? 0) > 0;
+  return game.step === 'end'
+    || (game.step === 'declareBlockers' && attacking)
+    || (game.step === 'declareAttackers' && Boolean(game.combat?.attackersDeclared) && attacking);
+}
+
+/** What the person could do right now besides passing, by card name (for the prompt). */
+function availablePlays() {
+  const me = (state.legalActions ?? []).find((action) => action.type === 'pass')?.player;
+  const names = [];
+  for (const action of state.legalActions ?? []) {
+    if (action.player !== me || action.mana || action.type === 'pass') continue;
+    const name = objectById(action.objectId)?.name;
+    if (!name) continue;
+    const label = action.type === 'activate' || action.type === 'loyalty' ? `${name}'s ability` : name;
+    if (!names.includes(label)) names.push(label);
+  }
+  return names;
+}
+
+/** "You can play: Lightning Bolt, Auntie Blyte's ability." for a stop the person didn't ask for. */
+function playsNote() {
+  const names = availablePlays();
+  if (!names.length) return '';
+  const shown = names.slice(0, 3).join(', ');
+  return ` You can play: ${shown}${names.length > 3 ? ` and ${names.length - 3} more` : ''}.`;
 }
 
 /** The pass to make for the person to act now, or null when they decide. */
@@ -278,16 +303,51 @@ let recapBase = null;
 let recapMoves = [];
 let recap = null;
 
-/** What changed for the person between two states, in a few plain lines. */
+/** Log messages added between two states (the log keeps only its last 300; `logSeq` counts them all). */
+function newLogEntries(before, after) {
+  const added = (after.game.logSeq ?? 0) - (before.game.logSeq ?? 0);
+  const log = after.game.log ?? [];
+  if (!(added > 0)) return [];
+  return log.slice(-Math.min(added, log.length)).map((entry) => entry.text ?? entry);
+}
+
+/**
+ * One log message as a recap line in the players' own words, or null for the
+ * mechanics nobody needs (priority passes, mana, resolutions). Attacks come
+ * from the computer's move, which names the attackers.
+ */
+function recapLine(text, me, attacks) {
+  const seat = (key) => (PLAYER_NAME[key] ? nameOf(key) : null);
+  const target = (key) => (key === me ? 'you' : seat(key) ?? key);
+  let match;
+  if ((match = /^(\w+) casts (.+?)(?: from the command zone.*| with flashback| from exile)?$/.exec(text)) && seat(match[1])) {
+    return `${seat(match[1])} cast ${match[2]}.`;
+  }
+  if ((match = /^(\w+) declares (\d+) attackers?$/.exec(text)) && seat(match[1]) && Number(match[2]) > 0) {
+    const move = attacks.find((entry) => entry.player === match[1] && entry.type === 'declareAttackers');
+    attacks.splice(attacks.indexOf(move), 1);
+    return move ? `${seat(match[1])}: ${move.label}.` : `${seat(match[1])} attacked with ${match[2]}.`;
+  }
+  if ((match = /^(.+) (?:deals|tramples) (\d+) combat damage to (.+)$/.exec(text))) return `${match[1]} hit ${target(match[3])} for ${match[2]}.`;
+  if ((match = /^(.+) deals (\d+) damage to (.+)$/.exec(text))) return `${match[1]} dealt ${match[2]} damage to ${target(match[3])}.`;
+  if ((match = /^(.+) dies with /.exec(text))) return `${match[1]} died.`;
+  if ((match = /^(\w+) sacrifices (.+?)(?: for .+)?$/.exec(text)) && seat(match[1])) return `${seat(match[1])} sacrificed ${match[2]}.`;
+  if ((match = /^(\w+) discards (.+?)(?: for .+)?$/.exec(text)) && seat(match[1])) return `${seat(match[1])} discarded ${match[2]}.`;
+  return null;
+}
+
+/**
+ * What changed for the person since their last move: life totals first, then
+ * what happened in order and why (casts, attacks, damage and its source,
+ * deaths), then any of their permanents that left in a way the log didn't say.
+ */
 function buildRecap(before, after, moves) {
   const me = lastHuman ?? 'you';
-  const lines = moves.slice(-6).map((move) => `${nameOf(move.player)}: ${move.label}`);
-  if (moves.length > 6) lines.unshift(`${moves.length - 6} earlier move${moves.length === 7 ? '' : 's'} are in the log.`);
-  for (const player of players()) {
-    const was = before.life?.[player];
-    const now = after.life?.[player];
-    if (was != null && now != null && was !== now) lines.push(`${nameOf(player)}: ${was} → ${now} life`);
-  }
+  const life = players()
+    .filter((player) => before.life?.[player] != null && before.life[player] !== after.life?.[player])
+    .map((player) => `${nameOf(player)} ${before.life[player]} → ${after.life[player]}`);
+  const attacks = moves.filter((move) => move.type === 'declareAttackers');
+  const events = newLogEntries(before, after).map((text) => recapLine(text, me, attacks)).filter(Boolean);
   const where = {
     graveyard: 'went to the graveyard', exile: 'was exiled', hand: 'returned to the hand',
     library: 'went into a library', command: 'went to the command zone',
@@ -296,12 +356,14 @@ function buildRecap(before, after, moves) {
     if (object.zone !== 'battlefield' || object.controller !== me) continue;
     const now = after.objects?.find((entry) => entry.id === object.id);
     if (now?.zone === 'battlefield' && now.controller === me) continue;
+    if (events.some((line) => line.startsWith(`${object.name} died`) || line.includes(`sacrificed ${object.name}`))) continue;
     const fate = !now ? 'is gone'
       : now.zone === 'battlefield' ? `is now controlled by ${nameOf(now.controller)}`
         : where[now.zone] ?? `went to the ${now.zone}`;
-    lines.push(`Your ${object.name} ${fate}.`);
+    events.push(`Your ${object.name} ${fate}.`);
   }
-  return lines.length ? lines : null;
+  if (!life.length && !events.length) return null;
+  return { life: life.length ? `Life: ${life.join(' · ')}` : null, events, expanded: false };
 }
 
 /** Once the person has a real decision again, turn what the computer did into the recap. */
@@ -2484,18 +2546,23 @@ function promptText() {
   const ward = (state.legalActions ?? []).find((a) => a.type === 'declineWard');
   if (ward) return `${nameOf(ward.player)} must pay the ward cost or the spell is countered.`;
   const top = state.stack?.at(-1);
-  if (top) return `${top.name} is on the stack. ${nameOf(state.game.priority)} can respond or let it resolve.`;
-  // Why the table is waiting here (auto-pass stops only where a play makes sense).
+  // Why the table is waiting here (auto-pass stops only where a play makes sense),
+  // naming the plays that make it worth stopping.
   const { game } = state;
   const me = (state.legalActions ?? []).find((action) => action.type === 'pass')?.player;
+  if (top) {
+    const theirs = top.controller !== me;
+    return `${top.name} (${nameOf(top.controller)}) is on the stack: ${theirs ? 'respond, or let it resolve' : 'let it resolve, or add to it'}.${theirs && me ? playsNote() : ''}`;
+  }
   if (me && state.canAct) {
     if (game.active === me && (game.step === 'main1' || game.step === 'main2')) {
       return 'Your main phase: cards you can play glow. Click one to play it; mana is tapped for you.';
     }
     if (game.active !== me) {
-      if (game.step === 'end') return `${nameOf(game.active)}'s end step: you can cast an instant or use an ability now, or continue.`;
-      if (game.step === 'declareAttackers') return `${nameOf(game.active)} is attacking: you can respond before blockers are declared, or continue.`;
-      if (game.step === 'declareBlockers') return 'Blockers are declared: last chance for an instant before damage, or continue.';
+      const attacking = (game.combat?.attackers?.length ?? 0) > 0;
+      if (game.step === 'end') return `${nameOf(game.active)}'s end step: last chance to play something before your turn, or continue.${playsNote()}`;
+      if (game.step === 'declareAttackers' && attacking) return `${nameOf(game.active)} is attacking: you can respond before blockers are declared, or continue.${playsNote()}`;
+      if (game.step === 'declareBlockers' && attacking) return `Blockers are declared: last chance before damage, or continue.${playsNote()}`;
     }
   }
   return '';
@@ -2505,11 +2572,13 @@ function promptText() {
 function renderRecap() {
   const slot = $('recap');
   slot.replaceChildren();
+  if (!recap?.expanded) slot.style.minHeight = '';
   if (!recap || aiActor) return;
-  const box = el('section', 'recap');
-  box.setAttribute('aria-label', 'While you waited');
+  const box = el('section', `recap${recap.expanded ? ' expanded' : ''}`);
+  box.setAttribute('aria-label', 'Since your last move');
+  box.setAttribute('role', 'status');
   const head = el('div', 'recap-head');
-  head.append(el('strong', '', 'While you waited'));
+  head.append(el('strong', '', 'Since your last move'));
   const close = el('button', 'recap-close', '×');
   close.type = 'button';
   close.setAttribute('aria-label', 'Close the recap');
@@ -2518,9 +2587,27 @@ function renderRecap() {
     renderRecap();
   });
   head.append(close);
-  const list = el('ul');
-  for (const line of recap) list.append(el('li', '', line));
-  box.append(head, list);
+  box.append(head);
+  if (recap.life) box.append(el('p', 'recap-life', recap.life));
+  // The latest events stay visible; earlier ones open on request, nothing is dropped.
+  const LIMIT = 4;
+  const shown = recap.expanded ? recap.events : recap.events.slice(-LIMIT);
+  const list = el('ol');
+  for (const line of shown) list.append(el('li', '', line));
+  if (shown.length) box.append(list);
+  const hidden = recap.events.length - shown.length;
+  if (hidden > 0 || recap.expanded) {
+    const more = el('button', 'link-button recap-more', recap.expanded ? 'Show less' : `Show ${hidden} earlier`);
+    more.type = 'button';
+    more.addEventListener('click', () => {
+      // The open list floats over the table; its slot keeps the closed height.
+      if (!recap.expanded) slot.style.minHeight = `${box.offsetHeight}px`;
+      else slot.style.minHeight = '';
+      recap.expanded = !recap.expanded;
+      renderRecap();
+    });
+    box.append(more);
+  }
   slot.append(box);
 }
 
