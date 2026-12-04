@@ -1,12 +1,18 @@
 {
-  "name": "mtg-card-template-miner",
+  "name": "kitchen-table-mtg",
   "version": "0.1.0",
   "private": true,
   "license": "AGPL-3.0-or-later",
-  "description": "Downloads Scryfall card data and measures how much Magic rules text can be handled with deterministic templates (no AI)",
+  "description": "A Magic: The Gathering kitchen table that runs in the browser: rules engine, computer players, Commander. Unofficial Fan Content.",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "fetch": "node scripts/fetch-scryfall.js",
+    "start": "node scripts/serve-game.js",
+    "test": "node scripts/test-game.js && node scripts/test-resolution.js",
+    "build": "node scripts/build-static.js",
     "analyze": "node scripts/analyze-templates.js",
     "probe": "node scripts/probe-effects.js",
     "patterns": "node scripts/find-patterns.js",

@@ -1,0 +1,46 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The Scryfall bulk file (~24 MB) is not in git. Cache it and refresh it weekly.
+      - name: Compute cache key (ISO year-week)
+        id: week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Scryfall data
+        id: scryfall-cache
+        uses: actions/cache@v4
+        with:
+          path: data/oracle-cards.jsonl.gz
+          key: scryfall-oracle-${{ steps.week.outputs.week }}
+
+      - name: Download Scryfall data
+        if: steps.scryfall-cache.outputs.cache-hit != 'true'
+        run: node scripts/fetch-scryfall.js
+
+      - name: Game tests
+        run: node scripts/test-game.js
+
+      - name: Resolution tests
+        run: node scripts/test-resolution.js

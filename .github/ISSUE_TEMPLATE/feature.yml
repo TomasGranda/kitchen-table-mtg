@@ -1,0 +1,45 @@
+name: Feature or improvement
+description: Suggest a new feature, a mechanic to support, or an improvement (rules engine, AI, UI, docs).
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For anything non-trivial, please discuss it here before opening a pull request.
+        Please write in English if you can (Spanish is welcome too).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: If it is a rules mechanic, cite the Comprehensive Rules verbatim with the rule number.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Rules engine / card support
+        - Computer player (AI)
+        - UI
+        - Static build / deployment
+        - Docs
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to work on this myself.

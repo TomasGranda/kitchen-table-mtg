@@ -1,0 +1,233 @@
+# The table UI (`game/app.js`, `game/index.html`, `game/styles.css`)
+
+The page is plain JavaScript with no framework and no build step. It renders
+the state the API returns (`serializeGame()` via `sessionView()`) and sends
+actions back; it never decides rules itself (see
+[architecture.md](architecture.md)).
+
+Contents:
+
+- [Layout](#layout)
+- [Playing cards, targets and combat](#playing-cards-targets-and-combat)
+- [The stack spotlight, flights and arrows](#the-stack-spotlight-flights-and-arrows)
+- [Centre line, feedback and the side drawer](#centre-line-feedback-and-the-side-drawer)
+- [Toolbar and undo](#toolbar-and-undo)
+- [Zone viewer (graveyard, exile)](#zone-viewer-graveyard-exile)
+- [Auto-pass](#auto-pass)
+- [Debug: add a card](#debug-add-a-card)
+- [Keyboard](#keyboard)
+
+## Layout
+
+The page is a full-screen kitchen table, not a dashboard, for two or four
+players (hot-seat). Two players face each other; four players sit at the
+corners of a square (you bottom-left, `left` top-left, `across` top-right,
+`right` bottom-right, so turn order runs clockwise) around a shared centre
+band. Each seat has a stitched playmat in its own dye (indigo for you, oxblood
+for the opponent or the player across, moss for the left seat, ochre for the
+right seat) with printed zones: a lands row, a row for creatures
+and other permanents, a library pile and a graveyard showing its top card. Life
+is shown on a d20, the mana pool as pips beside it. The hand of the player who
+must act fans out face up at the bottom edge, labelled when it isn't yours;
+every other hand stays face down at the edge of its mat. Card faces are the
+Scryfall `normal` images already in the corpus; a failed image falls back to a
+typed face. Hovering any card shows a large preview on the left.
+
+Permanents always sit in three printed, centred rows on their controller's mat,
+and each permanent is in exactly one of them: creatures (any creature, including
+artifact and enchantment creatures, plus planeswalkers and battles) face the
+centre of the table; enchantments then artifacts share the middle row; lands sit
+at the far edge. They can't be rearranged by hand. Each mat's field is a CSS
+size container. An empty row shrinks to a thin strip with its printed name,
+and the rows holding cards share the rest of the mat's height; each row also
+fits its cards across (a tapped card counts as about 1.4 widths), so it stays
+on one line. Cards take the largest size that fits, up to a table-wide
+maximum. With two seats, each player's face-down hand overlays the mat's
+outer edge instead of taking height from it (the bottom one sits at the
+left, clear of the acting player's fan).
+
+## Playing cards, targets and combat
+
+Everything that can be done right now is marked in brass: cards in hand that can
+be played, permanents with an activated ability (mana-only sources get a thinner
+edge), and the player or object a pending choice can pick. Cards are played by
+dragging them from the hand onto the table. Where the card is dropped never
+chooses anything: a spell with targets then opens the normal selection, even
+when it was dropped on a creature or a player. A target with only one legal
+choice is filled in automatically, as with a click. Clicking still works: a click runs the
+card's only action, or opens a small menu when it has several. Targets, X, ward
+payments and combat declarations open a pending selection: legal choices are
+highlighted, everything else dims, and the choice is confirmed or cancelled
+from the command area. Attackers are dragged onto the mat of the player they
+attack (or clicked, using the `Attack <player>` chips to pick the defender);
+blockers are dragged onto the attacker they block (or clicked, then the
+attacker). Attack and block drags draw an arrow; chosen creatures step toward
+the centre line.
+
+## The stack spotlight, flights and arrows
+
+The card in use never takes board space. While a spell or ability waits for its
+targets, and while anything is on the stack, the card is shown large over the
+right edge of the table with who controls it and what it targets
+(`→ Opponent`); items further down the stack are listed under it in resolution
+order. The overlay ignores the pointer, and the centre band keeps its buttons
+in the middle so the overlay never covers them.
+
+Cards fly between zones instead of jumping: a played card flies from where it
+was released (or from the hand when clicked) to the spotlight, or straight to
+its row when it doesn't use the stack; on resolution it flies from the
+spotlight to its row on the mat (turning if it enters tapped) or to the
+graveyard; drawn cards fly from the library to the acting hand and dying
+creatures to the graveyard. Before each new state is drawn the page records
+where every card and pile is, then animates a copy of the card image from the
+old position to the new one while the real card stays hidden. A dropped card
+waits where it was released until the server answers. `prefers-reduced-motion`
+turns flights off.
+
+A card that goes from the stack straight to the graveyard (an instant or
+sorcery after it resolves, or a countered spell) burns instead of flying: a
+glowing edge climbs from the bottom while the card chars and vanishes behind
+it, embers rise, and the graveyard pile pulses when it is done.
+
+The card in use points at its targets. For the top of the stack, and for a
+spell whose targets are being chosen, a curved arrow runs from the large card on
+the right to each target (a permanent on the table or a player's d20), and the
+target gets an orange ring. A target chosen several times gets one arrow
+labelled `×2`, `×3`, and so on. Arrows are drawn once the card has settled in
+the spotlight.
+
+Combat draws arrows too, on the same layer: from the declaration of attackers
+to the end of combat damage, a red arrow runs from each attacker to the d20 of
+the player it attacks, and a blue arrow from each blocker to the attacker it
+blocks. While attackers or blockers are still being chosen, the choices so far
+are drawn live. Arrows follow cards that step forward or tap, without replaying
+their draw-in.
+
+When a spell or ability with targets resolves and a target actually takes
+damage (a player loses life, a permanent is dealt damage, including damage
+that kills it; a permanent that is only sacrificed, destroyed or exiled gets
+no missile), a fireball
+with a trail of sparks flies from the card in the spotlight along a curved path
+to that target and bursts on impact. Several hurt targets are hit one after
+another. The target's feedback waits for the impact: the d20 keeps showing the
+old life until the hit lands, and a creature killed by the shot stays in place
+until then. The spell burns only after the volley. Noncombat damage without a
+target ("each creature and each player", "to you", Incite Rebellion,
+Hidetsugu, Manabarbs) fires the same way: the engine keeps a short feed of the
+noncombat damage dealt (`game.damageFeed`: source, what was dealt damage, how
+much), and each new entry fires from the source (the card in the spotlight,
+or its permanent on the table) to the player or permanent it hit. A target
+both chosen and in the feed is fired at once.
+
+## Centre line, feedback and the side drawer
+
+The centre line holds the phase track, the combat summary and
+one primary button that names what happens next: `Go to combat`, `End turn`,
+`Continue`, `Resolve <spell>`, `Choose blockers`, `No blocks`, or the pending
+confirmation. Secondary buttons offer `Next step` and `End turn`. Advancing
+always stops for a real decision: a combat declaration with choices, a ward
+payment, a new stack item or the end of the game. Feedback is short and answers
+a change: cards entering slide in, damaged cards shake, P/T changes pop, the
+d20 rolls with a floating life delta, resolved items show a toast, and a new
+turn shows one banner. `prefers-reduced-motion` turns animation off. The log,
+graveyard lists, every legal action and the raw state live in a side drawer.
+
+A creature's P/T label shows its current power and what is left of its
+toughness after damage (a 2/2 Grizzly Bears with 1 damage reads `2/1`). Each
+number is compared with the printed card: green when it is above it (buffed),
+red when it is below it (debuffed or damaged). There is no separate damage
+badge; hovering the label shows the printed P/T and the damage marked. The
+engine sends the printed values as `printedPower` / `printedToughness` in
+`state.game.cards`; the rules never read them.
+
+## Toolbar and undo
+
+A toolbar at the top left holds `Undo`, `New game…` and the current seed.
+Undo works per gesture: one click, one drop or one multi-step button such as
+`Continue` or `End turn` is undone at once, and the button names it (`Undo:
+Play Forest`, `Undo: Resolve Lightning Bolt`). `Ctrl+Z` does the same. The
+server keeps the history (`game/session.js`, up to 500 gestures; `POST
+/api/undo`); a new game clears it.
+
+Computer moves are not undo points; see
+[computer-player.md](computer-player.md).
+
+## Zone viewer (graveyard, exile)
+
+Each mat's zones column shows the library and graveyard, the command zone in
+a Commander game, and an `Exile` pile once something is exiled (face up, the
+last exiled card on top). Clicking the graveyard or exile pile opens the zone
+viewer over the top half of the table: one tab per player and zone (with the
+number of cards and how many can be played now), the cards themselves (most
+recent first), and an `×` to close (or `Escape`). A card that can be played or
+activated from there (flashback, "you may play it", a suspended card's
+ability) is highlighted with a caption (`Flashback {2}{R} · click to cast`,
+`Voltaic Visionary · click to play`); one click plays it, or opens the menu
+when it has several ways. Playing a card closes the viewer, and so does any
+action that needs targets or costs picked on the table. The others are dimmed,
+with why they are there when it matters (`Suspended · 4 time counters`,
+`May be played · land already played`, 305.2). The `Graveyards & exile` tab of
+the side drawer still lists them as text. The hand fan holds only the hand:
+cards playable from the graveyard or exile are played from the viewer, and
+their pile glows with how many (`1 playable`). A free cast from exile
+(cascade, Tibalt's Trickery) opens the exile viewer by itself.
+
+## Auto-pass
+
+**Auto-pass** (`Auto-pass: on` in the toolbar, remembered) passes priority
+for a person with nothing to do, and sends a combat declaration with nothing
+to choose (`No attack` without attackers, `No blocks` without blockers). It
+stops where a decision makes sense:
+
+- something of another player's on the stack they can respond to (their own
+  spell or ability just resolves);
+- their own main phases, when they have a play;
+- on another player's turn, the end step and combat after attackers are
+  declared, when they have an instant-speed play.
+
+`End turn` still goes through every remaining step (500.1: "Each of these
+phases takes place every turn, even if nothing happens during the phase";
+500.2: every player gets priority in each, so "at the beginning of the end
+step" triggers and other players' instants still happen), but it carries on
+until the turn is over. Auto-pass no longer stops in that turn's main phases,
+declares no attackers (unless one must attack, 508.1d), and stops only for
+something on the stack the person can respond to. A computer's pass needs no
+pause (60 ms; 650 ms only after a move worth watching): `End turn` from main 1
+reaches the computer's main phase in about 2 s, about 0.2 s per step (it took
+0.8 s per step and stopped at main 2 before).
+
+Attackers, blockers, answers and targets always wait. "Has a play" comes from
+the server (`canAct` in the state, `hasPlay` in `game/ai.js`): an action
+besides passing, or a spell that becomes castable once their mana is tapped.
+After `Undo` it waits until the person acts again.
+
+Measured against a computer opponent (Auntie Blyte on both sides, the flow
+buttons emulated exactly): 10 to 14 flow clicks per turn before (one per step,
+because each computer priority stopped `Continue`/`End turn`), 0.5 to 2.5
+after. In the browser, a player making no plays needed `Go to combat` and `End
+turn` on their own turns and nothing on the computer's.
+
+## Debug: add a card
+
+`+ Card (debug)` (debug only) puts any catalog card into a hand: type a name
+(suggestions appear from two letters on; case doesn't matter), pick the hand
+(the one shown at the bottom is preselected) and `Add to hand`. The dialog stays
+open to add more. The card is built exactly as a deck card would be (faces,
+keywords), the log marks it `[debug]`, and it is one undo step (`Undo: Debug:
+add …`). Endpoints: `GET /api/debug/card-names?q=` and `POST
+/api/debug/add-card` with `{ player, name }`.
+
+## Keyboard
+
+One `keydown` handler in `game/app.js` (ignored while the `New game…` dialog
+is open, which handles its own keys):
+
+- `Ctrl+Z` (or `Cmd+Z`): undo the last gesture.
+- `Escape`: cancels the first of these that applies: a drag in progress, the
+  open card menu, the zone viewer, a pending selection (targets, costs,
+  combat).
+- `Enter` / `Space` on a focused, selectable player picks that player as a
+  target.
+
+Settings kept in `localStorage`: the auto-pass toggle and the last `New
+game…` choices (key `kitchen-table-new-game`).

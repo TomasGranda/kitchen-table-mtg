@@ -1,0 +1,68 @@
+name: Card or rule plays wrong
+description: A card, mechanic or rule behaves differently from the Magic Comprehensive Rules.
+labels: ["card-bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The more exact the details, the faster it can be fixed.
+        Please write in English if you can (Spanish is welcome too).
+  - type: input
+    id: card
+    attributes:
+      label: Card name(s)
+      description: Exact name(s) as printed. For a rule problem not tied to one card, name a card that shows it.
+      placeholder: "Lightning Bolt"
+    validations:
+      required: true
+  - type: textarea
+    id: oracle
+    attributes:
+      label: Oracle text
+      description: Paste the current Oracle text (from Scryfall).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen (per the rules)
+      description: Quote the Comprehensive Rules verbatim, in English, with the rule number (for example 608.2c).
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Seed and steps to reproduce
+      description: The shuffle seed is shown in the toolbar (set it in the "New game…" dialog). Include decks, seats, and the actions you took.
+      placeholder: |
+        Seed: my-seed
+        1. New game, 2 players, ...
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did you play?
+      options:
+        - Published site (kitchen-table-mtg.pages.dev)
+        - Local (node scripts/serve-game.js)
+        - Tests / scripts only
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Browser and version, or Node version
+      placeholder: "Firefox 130 / Node 22"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, console errors, game log.
