@@ -284,10 +284,16 @@ function autoPassAction() {
   return autoPassStops(state) ? null : pass;
 }
 
+/** Whether a pass is already waiting to be sent (see render's check). */
+let autoPassQueued = false;
+
 function scheduleAutoPass() {
   window.clearTimeout(autoPassTimer);
+  autoPassQueued = false;
   if (!autoPassAction()) return;
+  autoPassQueued = true;
   autoPassTimer = window.setTimeout(async () => {
+    autoPassQueued = false;
     // A click, a drag or a dialog in progress: try again shortly.
     if (busy || drag?.active || document.querySelector('dialog[open]')) {
       scheduleAutoPass();
@@ -1100,7 +1106,8 @@ function announceChanges() {
     const active = state.game.active;
     els.banner.replaceChildren(
       el('span', 'banner-turn', `Turn ${state.game.turn}`),
-      el('strong', '', active === 'you' ? 'Your turn' : `${nameOf(active)}'s turn`),
+      // With people sharing the screen, "Your" is wrong for someone: names instead.
+      el('strong', '', active === 'you' && !hotSeat() ? 'Your turn' : `${nameOf(active)}'s turn`),
     );
     els.banner.className = `turn-banner show seat-${active}`;
     window.setTimeout(() => { els.banner.className = 'turn-banner'; }, 1500);
@@ -2740,6 +2747,8 @@ function renderHand() {
       // What happened since this person last had the screen, as against the computer.
       if (seatSeen[seat]) recap = buildRecap(seatSeen[seat], state, [], seat);
       render();
+      // With nothing to do now that they've seen their hand, the turn goes on.
+      scheduleAutoPass();
     });
     const buttons = el('div', 'handoff-buttons');
     // The person can say "no" across the table without the screen changing hands twice.
@@ -2988,7 +2997,7 @@ function promptText() {
   }
   if (me && state.canAct) {
     if (game.active === me && (game.step === 'main1' || game.step === 'main2')) {
-      return 'Your main phase: cards you can play glow. Click one to play it; mana is tapped for you.';
+      return `${hotSeat() ? `${nameOf(me)}'s` : 'Your'} main phase: cards you can play glow. Click one to play it; mana is tapped for you.`;
     }
     if (game.active !== me) {
       const attacking = (game.combat?.attackers?.length ?? 0) > 0;
@@ -3385,7 +3394,8 @@ function renderControls() {
   els.undo.disabled = busy || !info.available || Boolean(covered);
   const label = String(info.label ?? '').replace(/\((you|opponent|left|across|right)\)/g, (whole, seat) => (players().includes(seat) ? `(${nameOf(seat)})` : whole));
   els.undo.textContent = info.available ? `Undo: ${label}` : 'Undo';
-  els.undo.title = covered ? `Undo is off while the screen passes to ${nameOf(covered)}` : 'Undo the last action (Ctrl+Z)';
+  // The button has a fixed width: the whole gesture's name is in its tooltip.
+  els.undo.title = covered ? `Undo is off while the screen passes to ${nameOf(covered)}` : `${info.available ? `Undo: ${label}` : 'Undo the last action'} (Ctrl+Z)`;
   ng.open.disabled = busy;
   const setup = state.setup?.decks ? state.setup : null;
   ng.seedInfo.textContent = setup ? `Seed ${setup.seed} · ${setup.startingLife} life` : 'Test decks, fixed order';
@@ -4137,6 +4147,9 @@ function render() {
     if (!document.querySelector('.zone:hover, .drawer:hover, .zone-view:hover')) hidePreview();
   }
   pointerAtRender = { ...pointer };
+  // Never "passing…" with no pass on its way (a reveal or a setting changed
+  // what auto-pass would do without a new state arriving).
+  if (!autoPassQueued && !busy && autoPassAction()) scheduleAutoPass();
   els.drawerToggle.textContent = `Log (${state.game.log?.length ?? 0})`;
   renderTargetArrows();
   // Cards step forward or tap with a 200 ms transition; follow them once settled.

@@ -328,7 +328,7 @@ button { font: inherit; color: inherit; }
 .badge {
   padding: 1px 6px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   background: #2b241c;
@@ -840,7 +840,8 @@ button.zone:hover { border-color: var(--brass); }
 /* The phase track keeps its one line (its column is never narrower than it). */
 .centerline {
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
+  /* The recap's column keeps a floor too, so a long button can't squeeze it off the table. */
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(min(210px, 20vw), 1fr);
   grid-template-areas: "phases command middle";
   align-items: center;
   gap: 12px;
@@ -986,6 +987,19 @@ body:has(.spotlight.show) :is(.controls, .prompt-row) { max-width: calc(100vw - 
 }
 .control.primary:hover:not(:disabled) { background: linear-gradient(#f6d27c, #e8bc5d); }
 .control:disabled, .tool:disabled { opacity: 0.45; cursor: not-allowed; }
+/* "Undo: <gesture>" keeps one width, so the toolbar doesn't jump with each gesture's name. */
+#undo { width: 26ch; text-align: left; }
+/* A disabled primary ("Attack with 0", "Confirm" before a pick) drops the
+   brass entirely: dimmed brass still read as clickable. */
+.control.primary:disabled {
+  opacity: 1;
+  color: rgb(239 232 216 / 0.55);
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+/* Long choices ("Put Auntie Blyte, Bad Influence into the command zone")
+   wrap inside the button instead of widening the centre line. */
+.controls .control { max-width: 30ch; white-space: normal; text-wrap: balance; }
 .chip { padding: 4px 10px; background: rgb(255 255 255 / 0.1); font-size: 12px; }
 .chip:hover, .chip.on { background: rgb(227 180 81 / 0.3); }
 /* A secondary offer under the prompt ("Don't stop for …"). */
@@ -1392,6 +1406,8 @@ input.ng-name:focus { outline: 2px solid var(--brass); outline-offset: 1px; }
   background: #2a2119;
   box-shadow: 0 12px 30px rgb(0 0 0 / 0.6);
 }
+/* display: grid would otherwise override [hidden] and leave an empty box (a dark dot) on the table. */
+.menu[hidden], .menu:empty { display: none; }
 .menu button { padding: 8px 12px; background: none; text-align: left; font-size: 13px; }
 .menu button:hover, .menu button:focus-visible { background: rgb(227 180 81 / 0.22); }
 

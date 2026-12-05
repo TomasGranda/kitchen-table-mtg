@@ -101,6 +101,11 @@ passes for them if they have nothing to do; otherwise they decide, or say
 everyone, so the other never got a chance to respond, and the panel flashed
 for a frame between passes.)
 
+After `Show … hand` with nothing to do, the turn goes on by itself; and the
+page never shows `… nothing to do here, passing…` without a pass on its way
+(each redraw checks). The turn banner and the main-phase prompt use the seat's
+name in hot-seat (`Ana's turn`, `Ana's main phase`), never "Your".
+
 With two or more people, an unnamed person's seat is `Player 1…4` (in turn
 order), since `You` and `Left` say nothing about who is who. The log uses the
 same names (`Ana draws a card`, `Turn 3 · Ana · main1`) and hides priority
@@ -177,8 +182,14 @@ The hand band glows softly in its owner's dye, and `Beto's hand` sits on its
 own backing above the cards, so in hot-seat a hand at the bottom of the table
 reads as the top seat's when that seat acts. Zone labels (`Library`,
 `Graveyard`), seat tags (`Active`, `Priority`) and step names are 11px at
-4.5:1 or more on every dye, and the phase track keeps to one line (its column
-is never narrower than the track). On a Commander mat that also has an exile pile,
+4.5:1 or more on every dye, card badges 11px, and the phase track keeps to one
+line (its column is never narrower than the track). The recap's column keeps a
+floor (210px, or 20% of the window if less), and a long choice
+(`Put Auntie Blyte, Bad Influence into the command zone`) wraps inside its
+button instead of pushing the recap off the table. A disabled primary
+(`Attack with 0`, `Confirm` before a pick) drops the brass entirely, so it
+can't be mistaken for a live one. `Undo: …` keeps one width in the toolbar,
+with the whole gesture in its tooltip. On a Commander mat that also has an exile pile,
 the command zone and exile share the second row of the zones column, so the
 column stays within the mat.
 
