@@ -989,12 +989,21 @@ function pickPlayer(player) {
 
 const livePlayerCount = () => players().filter((player) => !isOut(player)).length;
 
+/**
+ * Hot-seat: a button one person clicked never passes for another person.
+ * Priority that reaches someone else stops the loop; auto-pass passes for
+ * them if they have nothing to do, otherwise they decide (or say "passes").
+ */
+const someoneElse = (pass, starter) => Boolean(pass && starter && pass.player !== starter && !isAI(pass.player) && hotSeat());
+
 /** Every player still in the game passes once, so the top item resolves or the step ends. */
 async function passRound() {
   let passes = 0;
+  const starter = (state?.legalActions ?? []).find((action) => action.type === 'pass')?.player;
   for (let guard = 0; guard < 12 && passes < livePlayerCount(); guard += 1) {
     const actions = state?.legalActions ?? [];
     const pass = actions.find((action) => action.type === 'pass');
+    if (someoneElse(pass, starter)) return;
     if (pass) {
       if (!(await post(pass))) return;
       passes += 1;
@@ -1002,6 +1011,7 @@ async function passRound() {
     }
     const gate = actions.find((action) => COMBAT_GATES.includes(action.type));
     if (!gate) return;
+    if (someoneElse(gate, starter) && actionNeedsInput(gate)) return;
     if (actionNeedsInput(gate)) {
       startPending(gate);
       return;
@@ -1017,11 +1027,14 @@ async function passRound() {
  */
 async function advanceUntil(stop, { skipCombat = false } = {}) {
   const start = { turn: state.game.turn, step: state.game.step };
+  const starter = (state.legalActions ?? []).find((a) => a.type === 'pass')?.player;
   for (let guard = 0; guard < 200; guard += 1) {
     if (state.game.result || pending) return;
     const actions = state.legalActions ?? [];
     if (actions.some((a) => a.type === 'payWard' || a.type === 'declineWard')) return;
     const gate = actions.find((a) => COMBAT_GATES.includes(a.type));
+    // Another person's blockers are theirs to declare, on their screen.
+    if (gate && someoneElse(gate, starter) && actionNeedsInput(gate)) return;
     if (gate) {
       const forced = gate.type === 'declareAttackers' && (gate.candidates ?? []).some((candidate) => candidate.mustAttack);
       if (forced || (actionNeedsInput(gate) && !(skipCombat && gate.type === 'declareAttackers'))) {
@@ -1033,6 +1046,7 @@ async function advanceUntil(stop, { skipCombat = false } = {}) {
     }
     if (state.stack.length && guard > 0) return;
     const pass = actions.find((a) => a.type === 'pass');
+    if (someoneElse(pass, starter)) return;
     if (!pass || !(await post(pass))) return;
     const moved = state.game.turn !== start.turn || state.game.step !== start.step;
     if (moved && stop(state, start)) return;

@@ -88,6 +88,14 @@ changing hands twice. When a person shows their hand, the "Since your last
 move" box tells them what happened since they last had the screen (`Life: Beto
 17 → 14 · Ana cast Lava Spike.`), as it does after a computer's turn.
 
+A button one person clicks (`Continue`, `Go to combat`, `End turn`, `Next
+step`, `Resolve …`) never passes priority, or declares blockers with choices,
+for another person: the loop stops when priority reaches them. Auto-pass then
+passes for them if they have nothing to do; otherwise they decide, or say
+`… passes` on the panel. (Before this, one person's `Continue` passed for
+everyone, so the other never got a chance to respond, and the panel flashed
+for a frame between passes.)
+
 With two or more people, an unnamed person's seat is `Player 1…4` (in turn
 order), since `You` and `Left` say nothing about who is who. The log uses the
 same names (`Ana draws a card`, `Turn 3 · Ana · main1`) and hides priority
