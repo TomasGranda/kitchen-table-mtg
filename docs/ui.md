@@ -86,7 +86,11 @@ plain priority stop, not a required decision), it says so (`Beto may respond ·
 Ask Beto: any response to Shock? If not, click "Beto says no". To respond,
 pass Beto the screen.`), and `Beto says no` is its primary button: the answer
 is given across the table and the game goes on without the screen changing
-hands twice. `Show Beto's hand` is there for a response. While any panel is
+hands twice. `Show Beto's hand` is there for a response. Whether this panel
+comes up never depends on what Beto could play: while his hand is hidden, he
+gets the same stops (per the `Stops` setting) with or without an instant and
+open mana, so the panel tells the others nothing about his hand; once he has
+the screen, auto-pass passes for him as usual. While any panel is
 up, Undo (and Ctrl+Z) is off, since it would bring the previous person's
 decision, and their hand, back to whoever has the screen; the Undo label uses
 seat names (`Undo: Pass (Beto)`). When a person shows their hand, the "Since your last

@@ -11,7 +11,14 @@ import { handleApi } from './api.js';
 
 const DB_NAME = 'kitchen-table';
 const STORE = 'saves';
-const SAVE_KEY = 'current';
+// One save per tab (the page passes the tab's id), so two tabs never
+// overwrite each other's game; a reload finds its own tab's game. A new tab
+// takes up the latest game as its own copy. Saves from before tabs had keys
+// were all under 'current'.
+const TAB = new URL(self.location.href).searchParams.get('tab') || 'current';
+const SAVE_KEY = `tab:${TAB}`;
+/** Saves kept (the newest), one per tab that played. */
+const SAVES_KEPT = 6;
 /** Undo steps kept across a reload (each is a whole game state). */
 const SAVED_HISTORY = 20;
 const SAVE_DELAY_MS = 600;
@@ -25,14 +32,30 @@ function openDb() {
   });
 }
 
+/** Every save, as [key, record]. */
+function allSaves(db) {
+  return new Promise((resolve, reject) => {
+    const saves = [];
+    const request = db.transaction(STORE).objectStore(STORE).openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return resolve(saves);
+      saves.push([cursor.key, cursor.value]);
+      cursor.continue();
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/** This tab's game, or else the latest game saved by any tab. */
 async function readSave() {
   try {
     const db = await openDb();
-    return await new Promise((resolve, reject) => {
-      const request = db.transaction(STORE).objectStore(STORE).get(SAVE_KEY);
-      request.onsuccess = () => resolve(request.result ?? null);
-      request.onerror = () => reject(request.error);
-    });
+    const saves = await allSaves(db);
+    const own = saves.find(([key]) => key === SAVE_KEY);
+    if (own) return own[1];
+    saves.sort((a, b) => (b[1]?.savedAt ?? 0) - (a[1]?.savedAt ?? 0));
+    return saves[0]?.[1] ?? null;
   } catch {
     // Private browsing or storage blocked: start fresh.
     return null;
@@ -45,8 +68,10 @@ function scheduleSave(session) {
   saveTimer = setTimeout(async () => {
     try {
       const db = await openDb();
-      db.transaction(STORE, 'readwrite').objectStore(STORE).put({
+      const store = db.transaction(STORE, 'readwrite').objectStore(STORE);
+      store.put({
         version: 1,
+        savedAt: Date.now(),
         seats: session.seats,
         setup: session.setup,
         ai: session.ai,
@@ -54,6 +79,14 @@ function scheduleSave(session) {
         state: session.state,
         history: session.history.slice(-SAVED_HISTORY),
       }, SAVE_KEY);
+      // Old tabs' games beyond the newest few go.
+      const saves = await allSaves(db);
+      saves.sort((a, b) => (b[1]?.savedAt ?? 0) - (a[1]?.savedAt ?? 0));
+      const stale = saves.slice(SAVES_KEPT).map(([key]) => key);
+      if (stale.length) {
+        const sweep = db.transaction(STORE, 'readwrite').objectStore(STORE);
+        for (const key of stale) sweep.delete(key);
+      }
     } catch {
       // Not saved; the game goes on.
     }

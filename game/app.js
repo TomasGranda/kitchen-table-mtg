@@ -302,14 +302,19 @@ function autoPassStops(view) {
   const top = view.stack?.at(-1);
   // On another player's turn (or their spell on the stack), plays the person
   // said not to stop for don't count.
-  const others = view.canAct && playEntries(view).length > 0;
+  const people = players().filter((player) => !isAI(player) && !isOut(player));
+  // Hot-seat, while this person's hand is behind the panel: whether they stop
+  // must not depend on what they could play, or the "may respond" panel would
+  // tell the others they hold an instant (and its absence that they don't).
+  // Once they have the screen, nothing is given away.
+  const covered = people.length > 1 && people.includes(me) && shownHand.seat !== me;
+  const others = (view.canAct && playEntries(view).length > 0) || covered;
   // "Stops: when it matters": only someone else's spell or ability aimed at the person or theirs.
   if (top) return top.controller !== me && others && (!fewerStops || targetsMe(top, me));
   // Hot-seat: a person's own turn never passes unseen. Their first main phase
   // waits for them to take the screen and see what they drew.
-  const people = players().filter((player) => !isAI(player) && !isOut(player));
-  if (people.length > 1 && game.active === me && game.step === 'main1' && shownHand.seat !== me) return true;
-  if (!view.canAct || endingMyTurn(view, me)) return false;
+  if (covered && game.active === me && game.step === 'main1') return true;
+  if ((!view.canAct && !(covered && game.active !== me)) || endingMyTurn(view, me)) return false;
   if (game.active === me) return game.step === 'main1' || game.step === 'main2';
   if (!others) return false;
   // Combat only matters when someone attacks: "declares 0 attackers" is no reason to stop.
@@ -640,30 +645,65 @@ function announceAIMoves(applied) {
  * the game runs in a Web Worker in this tab, answering the same requests the
  * local server answers. Null when a server runs the game.
  */
+const TAB_KEY = 'kitchen-table-tab';
+
+/**
+ * This tab's id, for its own save (see game/worker.js). It lives in
+ * sessionStorage, so a reload keeps it; a duplicated tab copies
+ * sessionStorage, so each tab also holds a lock named after its id, and a tab
+ * that finds the lock taken picks a new id.
+ */
+async function claimTab() {
+  const fresh = () => Math.random().toString(36).slice(2, 10);
+  let id = null;
+  try { id = sessionStorage.getItem(TAB_KEY); } catch { /* storage blocked */ }
+  for (let tries = 0; tries < 3; tries++) {
+    id ||= fresh();
+    if (!navigator.locks) break;
+    const held = await new Promise((resolve) => {
+      navigator.locks.request(`kitchen-table-tab:${id}`, { ifAvailable: true }, (lock) => {
+        resolve(Boolean(lock));
+        // Held for as long as the tab is open.
+        return lock ? new Promise(() => {}) : undefined;
+      });
+    });
+    if (held) break;
+    id = null;
+  }
+  id ||= fresh();
+  try { sessionStorage.setItem(TAB_KEY, id); } catch { /* storage blocked */ }
+  return id;
+}
+
 const localGame = document.documentElement.dataset.mode === 'static' ? (() => {
-  const worker = new Worker('/game/worker.js', { type: 'module' });
+  const worker = claimTab().then((tab) => {
+    const started = new Worker(`/game/worker.js?tab=${encodeURIComponent(tab)}`, { type: 'module' });
+    started.addEventListener('message', onMessage);
+    started.addEventListener('error', onError);
+    return started;
+  });
   const waiting = new Map();
   let next = 0;
-  worker.addEventListener('message', ({ data }) => {
+  function onMessage({ data }) {
     const entry = waiting.get(data.id);
     waiting.delete(data.id);
     entry?.(data);
-  });
-  worker.addEventListener('error', (event) => {
+  }
+  function onError(event) {
     for (const resolve of waiting.values()) resolve({ status: 500, body: { error: event.message || 'The game could not start' } });
     waiting.clear();
-  });
+  }
   return (url, body) => new Promise((resolve) => {
     const parsed = new URL(url, location.href);
     const id = next++;
     waiting.set(id, resolve);
-    worker.postMessage({
+    worker.then((started) => started.postMessage({
       id,
       method: body === undefined ? 'GET' : 'POST',
       path: parsed.pathname,
       query: Object.fromEntries(parsed.searchParams),
       body: body ?? {},
-    });
+    }));
   });
 })() : null;
 

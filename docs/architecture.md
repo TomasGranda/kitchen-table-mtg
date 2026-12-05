@@ -86,10 +86,10 @@ Computer seats use the same path: the page calls `POST /api/ai/step`, and
 `scripts/build-static.js` copies the page, `game/*.js` and `src/*.js` (except
 `catalog.js`) into `dist/` and writes `catalog.json` from the Scryfall file.
 In the page, `app.js` detects `data-mode="static"`, starts
-`new Worker('/game/worker.js', { type: 'module' })`, and sends it the same
-requests it would send the server. The worker loads `catalog.json`, restores
-any save from IndexedDB, answers with `handleApi()`, and saves after every
-change. Nothing runs on a server. See [static-build.md](static-build.md).
+`new Worker('/game/worker.js?tab=<id>', { type: 'module' })` (the tab's own
+id), and sends it the same requests it would send the server. The worker loads
+`catalog.json`, restores the tab's save from IndexedDB (or the latest one),
+answers with `handleApi()`, and saves after every change, under the tab's key. Nothing runs on a server. See [static-build.md](static-build.md).
 
 ## Tests
 
