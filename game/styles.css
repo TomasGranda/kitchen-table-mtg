@@ -405,10 +405,20 @@ button { font: inherit; color: inherit; }
 .hand-label:empty { display: none; }
 .hand { display: flex; justify-content: center; align-items: flex-start; }
 .hand > * { pointer-events: auto; }
+/* The fan stays between the two margins the notice (.legal, bottom right)
+   leaves: room = the window less the notice's width on both sides (the fan is
+   centred). Each card overlaps its neighbours by its usual share, or more when
+   the hand is big (--n, the card count, from app.js). */
+.hand {
+  /* Less a card's width: the end cards turn about a point under the fan and
+     lean out about half a card on each side. */
+  --hand-room: calc(100vw - 2 * (min(270px, 24vw) + 30px) - var(--hand-w));
+  --fit: calc((var(--hand-room) - var(--n, 7) * var(--hand-w)) / (2 * var(--n, 7)));
+}
 .hand .card {
   --card-r: calc(var(--hand-w) * 0.055);
   width: var(--hand-w);
-  margin-inline: calc(var(--hand-w) * -0.17);
+  margin-inline: max(calc(var(--hand-w) * -0.42), min(calc(var(--hand-w) * -0.17), var(--fit)));
   transform-origin: 50% 120%;
   --rot: calc(var(--fan) * 3.2deg);
   --lift: calc(var(--fan) * var(--fan) * 2.2px);
@@ -430,7 +440,7 @@ button { font: inherit; color: inherit; }
 .hand.reveal .card {
   --lift: calc(var(--hand-w) * -0.5 + var(--fan) * var(--fan) * 1.5px);
   --rot: calc(var(--fan) * 1.6deg);
-  margin-inline: calc(var(--hand-w) * -0.06);
+  margin-inline: max(calc(var(--hand-w) * -0.42), min(calc(var(--hand-w) * -0.06), var(--fit)));
 }
 .hand.reveal .card.lifted, .hand.reveal .card:focus-visible { --lift: calc(var(--hand-w) * -0.56); --rot: 0deg; }
 .hand .card.actionable { box-shadow: 0 0 0 2px var(--brass), 0 0 16px rgb(227 180 81 / 0.45); }
@@ -690,6 +700,7 @@ body.drag-play.drop-ok .drag-ghost img { box-shadow: 0 0 0 3px var(--brass), 0 2
 .tag.out { border-color: var(--bad); color: var(--bad); }
 .tag.ai { border-color: #a9cdf5; color: #a9cdf5; }
 .tag.energy { border-color: #e9c54a; color: #ffe38a; }
+.tag.mana-count { color: var(--paper); font-variant-numeric: tabular-nums; }
 .pool { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; }
 .pip {
   width: 18px; height: 18px; border-radius: 50%;

@@ -94,6 +94,6 @@ answers with `handleApi()`, and saves after every change, under the tab's key. N
 ## Tests
 
 - `node scripts/test-resolution.js`: 324 checks on the core (`src/`).
-- `node scripts/test-game.js`: 139 checks on the engine, session, decks and AI.
+- `node scripts/test-game.js`: 142 checks on the engine, session, decks and AI.
 
 Both read `data/oracle-cards.jsonl.gz` and take minutes.

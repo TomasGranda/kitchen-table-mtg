@@ -2485,6 +2485,22 @@ function whyNotPlayable(object) {
   const text = cardOf(object.id).oracle_text ?? '';
   const instantSpeed = (object.types ?? []).includes('instant') || /^flash$/im.test(text);
   if (!instantSpeed && !ownMain) return `${object.name} can only be cast in your main phase, with the stack empty.`;
+  // Say which: the mana (how much, which color) or something else.
+  const cost = String(cardOf(object.id).mana_cost ?? '');
+  const symbols = cost.match(/\{[^}]+\}/g) ?? [];
+  const needed = symbols.reduce((sum, symbol) => sum + (/^\{X\}$/.test(symbol) ? 0 : Number(/^\{(\d+)\}$/.exec(symbol)?.[1] ?? 1)), 0);
+  const mana = state.manaAvailable?.player === owner ? state.manaAvailable : null;
+  if (mana && cost) {
+    if (mana.total < needed) {
+      return `${object.name} costs ${cost} (${needed} mana); you have ${mana.total} untapped mana.`;
+    }
+    const missing = [...new Set(symbols.map((symbol) => /^\{([WUBRGC])\}$/.exec(symbol)?.[1]).filter(Boolean))]
+      .filter((color) => !mana.colors.includes(color));
+    if (missing.length) {
+      return `${object.name} costs ${cost}; your untapped mana can't make ${missing.map((color) => `{${color}}`).join(' or ')}.`;
+    }
+    return `You can't cast ${object.name} now: the mana is there, so it needs a legal target (or another cost it asks for).`;
+  }
   return `You can't cast ${object.name} now: not enough untapped mana, or no legal target.`;
 }
 
@@ -2700,6 +2716,14 @@ function renderSeat(element, player) {
   const hand = el('span', 'tag hand-count', `Hand ${held}`);
   hand.title = `${nameOf(player)} holds ${held} card${held === 1 ? '' : 's'}`;
   tags.append(hand);
+  // The person to act: how much mana their untapped sources (and pool) can
+  // make, and its colors, so a turn with rocks and Treasures needs no counting.
+  const mana = state.manaAvailable;
+  if (mana?.player === player) {
+    const tag = el('span', 'tag mana-count', `Mana ${mana.total}${mana.colors.length ? ` · ${mana.colors.join(' ')}` : ''}`);
+    tag.title = `Untapped sources and floating mana: up to ${mana.total} mana${mana.colors.length ? `, in ${mana.colors.join(', ')}` : ''}`;
+    tags.append(tag);
+  }
   const pool = el('div', 'pool');
   for (const symbol of game.pools?.[player] ?? []) {
     const match = /^\{([WUBRGC])(:artifact)?\}$/.exec(symbol);
@@ -2936,6 +2960,8 @@ function renderHand() {
   }
   const owner = view.show ?? view.covered;
   const cards = objectsIn('hand', owner);
+  // For the fan's width: a big hand tightens so it never runs under the notice (styles.css).
+  els.hand.style.setProperty('--n', String(Math.max(1, cards.length)));
   els.handLabel.className = `hand-label seat-${owner}`;
   // The hand band glows in its owner's dye, so a hand at the bottom of the
   // table reads as the top seat's when that seat is acting.

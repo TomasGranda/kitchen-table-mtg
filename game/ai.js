@@ -910,6 +910,25 @@ export function payableActions(state, player) {
 }
 
 /**
+ * What `player`'s untapped mana sources can make right now, for the page's
+ * mana line: per source, each way of tapping it and the symbols it gives
+ * (measured by applying the ability, as the auto-payer does). Only when the
+ * player may act (mana abilities are listed then); empty otherwise.
+ */
+export function untappedMana(state, player) {
+  const sources = new Map();
+  for (const action of manaActions(state, player)) {
+    const next = tryApply(state, action);
+    const gives = next ? produced(state, next, player) : [];
+    if (!gives.length) continue;
+    const entry = sources.get(action.objectId) ?? { objectId: action.objectId, options: [] };
+    entry.options.push(gives);
+    sources.set(action.objectId, entry);
+  }
+  return [...sources.values()];
+}
+
+/**
  * The mana abilities that pay for `action` (filled in: targets, costs, X),
  * colors the cost needs first, sources that hurt or sacrifice themselves
  * last; null when the untapped sources can't pay for it.

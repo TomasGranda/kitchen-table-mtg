@@ -3,7 +3,7 @@
 import { applyAction, createGame, debugAddToHand, serializeGame } from './engine.js';
 import { SEATS, STARTING_LIFE } from './cards.js';
 import { deckFromChoice } from './decks.js';
-import { actorOf, autoPayTaps, decide, fallback, payableActions } from './ai.js';
+import { actorOf, autoPayTaps, decide, fallback, payableActions, untappedMana } from './ai.js';
 
 const HISTORY_LIMIT = 500;
 
@@ -201,6 +201,20 @@ export function sessionView(session) {
   view.canAct = human
     ? view.payable.length > 0 || view.legalActions.some((action) => action.player === actor && !action.mana && action.type !== 'pass')
     : false;
+  // The person's untapped mana, for the page's mana line and its "can't cast"
+  // reasons: how much at most, and which colors (W U B R G C) it can make.
+  view.manaAvailable = null;
+  if (human) {
+    const sources = untappedMana(session.state, actor);
+    const pool = session.state.game.pools[actor] ?? [];
+    const colorOf = (symbol) => /^\{([WUBRGC])/.exec(symbol)?.[1] ?? null;
+    view.manaAvailable = {
+      player: actor,
+      total: pool.length + sources.reduce((sum, source) => sum + Math.max(...source.options.map((gives) => gives.length)), 0),
+      colors: [...new Set([...pool, ...sources.flatMap((source) => source.options.flat())].map(colorOf).filter(Boolean))]
+        .sort((a, b) => 'WUBRGC'.indexOf(a) - 'WUBRGC'.indexOf(b)),
+    };
+  }
   // "You may pay {4}" that can't be paid even by tapping every untapped
   // source: the page offers only No, and says why (Yes would just fail).
   if (human) {

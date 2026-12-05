@@ -3441,6 +3441,71 @@ check('608.2c: Faithless Looting draws before the discard is chosen (the questio
   assert.deepEqual(game.objects.filter((object) => object.zone === 'hand' && object.controller === 'you').map((object) => object.name), ['Shock']);
 });
 
+// ---------------------------------------------------------------- mana choices, lands entering
+
+/** What tapping each mana ability of `name` (one action per choice) adds, and the life after. */
+function tapsOf(game, name) {
+  return legalActions(game).filter((entry) => entry.mana && entry.player === 'you' && named(game, name)?.id === entry.objectId)
+    .map((entry) => { const next = act(game, entry); return [next.game.pools.you.join(''), next.life.you]; });
+}
+
+check('Mana: "Add {R} or {G}" and "{R}, {G}, or {W}" offer each color (dual lands paid nothing before)', () => {
+  const game = batchGame({ hand: ['Lightning Bolt'], bf: ['Stomping Ground', 'Rootbound Crag', 'Jungle Shrine', 'Karplusan Forest'] });
+  assert.deepEqual(tapsOf(game, 'Stomping Ground'), [['{R}', 20], ['{G}', 20]], 'shock land: its own line only (not "pay 2 life")');
+  assert.deepEqual(tapsOf(game, 'Rootbound Crag'), [['{R}', 20], ['{G}', 20]]);
+  assert.deepEqual(tapsOf(game, 'Jungle Shrine'), [['{R}', 20], ['{G}', 20], ['{W}', 20]]);
+  // Pain land: the colored mana still deals 1 damage.
+  assert.deepEqual(tapsOf(game, 'Karplusan Forest'), [['{C}', 20], ['{R}', 19], ['{G}', 19]]);
+  const only = batchGame({ hand: ['Lightning Bolt'], bf: ['Stomping Ground'] });
+  only.objects.filter((object) => object.name === 'Mountain').forEach((object) => { object.zone = 'library'; });
+  assert.ok(sessionViewOf(only).payable.some((entry) => entry.label === 'Cast Lightning Bolt'), 'Bolt paid by the shock land alone');
+});
+
+check('Mana: "three mana of any one color" and the commander\'s color identity', () => {
+  const lotus = batchGame({ bf: ['Gilded Lotus'] });
+  assert.deepEqual(tapsOf(lotus, 'Gilded Lotus').map(([pool]) => pool), ['{W}{W}{W}', '{U}{U}{U}', '{B}{B}{B}', '{R}{R}{R}', '{G}{G}{G}']);
+  // 903.4f: without a commander, Command Tower adds nothing.
+  assert.deepEqual(tapsOf(batchGame({ bf: ['Command Tower'] }), 'Command Tower'), []);
+  let game = createGame({ catalog, decks: { you: [{ name: 'Rorix Bladewing', count: 1, commander: true }, { name: 'Command Tower', count: 1 }, { name: 'Mountain', count: 98 }], opponent: [{ name: 'Forest', count: 100 }] } });
+  game = advanceTo(game, 'main1');
+  named(game, 'Command Tower').zone = 'battlefield';
+  assert.deepEqual(tapsOf(game, 'Command Tower'), [['{R}', game.life.you]], "\"commander's color identity\": Rorix is red");
+});
+
+check('Lands entering: shock (pay 2 life or tapped), check, fast, snarl, and an unread condition', () => {
+  const play = (game, name) => legalActions(game).filter((entry) => entry.type === 'playLand' && named(game, name)?.id === entry.objectId);
+  // Shock: two plays.
+  let game = batchGame({ hand: ['Stomping Ground'] });
+  const [pay, tapped] = play(game, 'Stomping Ground');
+  assert.deepEqual([pay.label, tapped.label], ['Play Stomping Ground, paying 2 life (untapped)', 'Play Stomping Ground tapped']);
+  let after = act(game, pay);
+  assert.deepEqual([after.life.you, named(after, 'Stomping Ground').status.tapped], [18, false]);
+  after = act(game, tapped);
+  assert.deepEqual([after.life.you, named(after, 'Stomping Ground').status.tapped], [20, true]);
+  // Check land: "unless you control a Mountain or a Forest".
+  game = batchGame({ hand: ['Rootbound Crag'] });
+  assert.equal(named(act(game, play(game, 'Rootbound Crag')[0]), 'Rootbound Crag').status.tapped, true, 'no Mountain or Forest');
+  game = batchGame({ hand: ['Rootbound Crag'], bf: ['Mountain'] });
+  assert.equal(named(act(game, play(game, 'Rootbound Crag')[0]), 'Rootbound Crag').status.tapped, false, 'a Mountain');
+  // Fast land: "unless you control two or fewer other lands".
+  game = batchGame({ hand: ['Copperline Gorge'], bf: ['Mountain', 'Mountain'] });
+  assert.equal(named(act(game, play(game, 'Copperline Gorge')[0]), 'Copperline Gorge').status.tapped, false, 'two other lands');
+  game = batchGame({ hand: ['Copperline Gorge'], bf: ['Mountain', 'Mountain', 'Mountain'] });
+  assert.equal(named(act(game, play(game, 'Copperline Gorge')[0]), 'Copperline Gorge').status.tapped, true, 'three other lands');
+  // Snarl: reveal a Mountain or Forest card, else tapped.
+  game = batchGame({ hand: ['Game Trail', 'Mountain'] });
+  const trail = play(game, 'Game Trail');
+  assert.deepEqual(trail.map((entry) => entry.label), ['Play Game Trail, revealing Mountain (untapped)', 'Play Game Trail tapped']);
+  assert.equal(named(act(game, trail[0]), 'Game Trail').status.tapped, false);
+  game = batchGame({ hand: ['Game Trail'] });
+  game.objects.filter((object) => object.name === 'Mountain' && object.zone === 'hand').forEach((object) => { object.zone = 'library'; });
+  assert.deepEqual(play(game, 'Game Trail').map((entry) => entry.label), ['Play Game Trail']);
+  assert.equal(named(act(game, play(game, 'Game Trail')[0]), 'Game Trail').status.tapped, true);
+  // A wording not read: tapped, and the deck check says so.
+  assert.match(cardSupport(catalog.get('Rising Chicane')).notes.join(' '), /Enters tapped: condition not modelled/);
+  assert.deepEqual(cardSupport(catalog.get('Stomping Ground')).notes, []);
+});
+
 // ---------------------------------------------------------------- computer player
 
 const objectById = (game, id) => game.objects.find((object) => object.id === Number(id));

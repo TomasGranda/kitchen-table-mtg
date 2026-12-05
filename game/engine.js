@@ -1353,18 +1353,38 @@ function registerTokens(before, after, item = null) {
   }
 }
 
-const ANY_COLOR = /^(?:add )?one mana of any color( in your commanders?'? color identity)?$/i;
+// "commander's" (Command Tower, Arcane Signet) as well as "commanders'".
+const ANY_COLOR = /^(?:add )?one mana of any color( in your commander(?:'s|s'?) color identity)?$/i;
+// Gilded Lotus: "Add three mana of any one color."
+const ANY_ONE_COLOR = /^(?:add )?(one|two|three|four|five|\d+) mana of any one color$/i;
+// Dual and tri lands: "Add {R} or {G}", "Add {R}, {G}, or {W}".
+const COLOR_LIST = /^(?:add )?\{([WUBRGC])\}((?:,? (?:or )?\{[WUBRGC]\})+)$/i;
+const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5 };
 
-/** Colors a mana ability may add when its text says "one mana of any color" (null if it doesn't). */
-function anyColorOptions(state, ability, actor) {
+/**
+ * The choice a mana ability's "Add ..." leaves to the player as the mana is
+ * added (106.1a, 605.3b: no stack, so the choice is made right then): the
+ * colors it may add and how many of the chosen one. Null when there is none.
+ */
+function manaChoice(state, ability, actor) {
   const add = planOperations(ability.plan).find((operation) => operation.type === 'ADD_MANA');
   const text = String(add?.params?.mana ?? add?.actionText ?? '').replace(/\.$/, '').trim();
+  const list = COLOR_LIST.exec(text);
+  if (list) {
+    const colors = [list[1], ...[...list[2].matchAll(/\{([WUBRGC])\}/gi)].map((found) => found[1])].map((color) => color.toUpperCase());
+    return { colors: [...new Set(colors)], count: 1 };
+  }
+  const oneColor = ANY_ONE_COLOR.exec(text);
+  if (oneColor) {
+    const word = oneColor[1].toLowerCase();
+    return { colors: ['W', 'U', 'B', 'R', 'G'], count: NUMBER_WORDS[word] ?? Number(word) };
+  }
   const match = ANY_COLOR.exec(text);
   if (!match) return null;
-  if (!match[1]) return ['W', 'U', 'B', 'R', 'G'];
+  if (!match[1]) return { colors: ['W', 'U', 'B', 'R', 'G'], count: 1 };
   // 903.4f: without a commander "That part of the ability won't do anything."
   const ids = Object.entries(state.game.commanders ?? {}).filter(([, owner]) => owner === actor).map(([id]) => id);
-  return [...new Set(ids.flatMap((id) => state.game.cards[id]?.color_identity ?? []))];
+  return { colors: [...new Set(ids.flatMap((id) => state.game.cards[id]?.color_identity ?? []))], count: 1 };
 }
 
 // ---------------------------------------------------------------- equipment
@@ -2437,6 +2457,22 @@ function attackTriggerFrom(group) {
   };
 }
 
+/**
+ * A mana ability written as reminder text ("({T}: Add {R} or {G}.)", shock
+ * lands) is that line alone: the analyzer groups the next line with it ("As
+ * this land enters, you may pay 2 life ..."), which is a different ability and
+ * left the mana ability waiting on a choice it can't wait for (605.3b).
+ */
+function reminderManaLineOnly(plan, oracle) {
+  const add = (plan?.immediate ?? []).find((operation) => operation.type === 'ADD_MANA');
+  const raw = String(add?.raw ?? '').trim();
+  if (!raw.startsWith('(')) return plan;
+  const line = String(oracle ?? '').split('\n').find((entry) => entry.includes(raw));
+  if (!line) return plan;
+  const immediate = plan.immediate.filter((operation) => line.includes(String(operation.raw ?? '').trim()));
+  return immediate.length === plan.immediate.length ? plan : { ...plan, immediate };
+}
+
 function plansFor(card) {
   if (planCache.has(card.name)) return planCache.get(card.name);
   const analysis = analyzeCard(card.oracle_text || '', card.name);
@@ -2463,7 +2499,7 @@ function plansFor(card) {
       .map((effect) => String(effect.raw ?? '').trim()),
     // The whole line of rules text (the label is only its first sentence).
     text: String(card.oracle_text ?? '').split('\n').find((line) => line.includes(String(group.key ?? ''))) ?? group.label,
-    plan: splitCompoundDamage(group.plan),
+    plan: reminderManaLineOnly(splitCompoundDamage(group.plan), card.oracle_text),
   }));
   abilities.push(...equipAbilitiesFrom(card, abilities.length));
   const triggers = groups.map(attackTriggerFrom).filter(Boolean);
@@ -5096,7 +5132,10 @@ export function cardSupport(card) {
     return { playable: false, reason: 'Split cards are not modelled' };
   }
   const types = typesFrom(card.type_line);
-  if (types.includes('land')) return { playable: true, notes: [] };
+  if (types.includes('land')) {
+    const entry = landEntry(card);
+    return { playable: true, notes: entry?.unmodelled ? [`Enters tapped: condition not modelled ("${entry.unmodelled}")`] : [] };
+  }
   const plans = plansFor(card);
   if (plans.spellCost.unsupported.length) {
     return { playable: false, reason: `Cost symbols not modelled: ${plans.spellCost.unsupported.join(' ')}` };
@@ -5612,16 +5651,117 @@ function handActions(state, actor, object, card) {
   return actions;
 }
 
+// ---------------------------------------------------------------- lands entering tapped
+// A land's own text about how it enters (614.1c/614.12: it applies as the land
+// enters): always tapped, tapped unless something holds on the table, or
+// untapped if the player pays life or reveals a card as they play it.
+
+const LAND_COUNT_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const countWord = (word) => LAND_COUNT_WORDS[String(word).toLowerCase()] ?? Number(word);
+const landsOf = (state, player, exceptId) => state.objects.filter((entry) => entry.zone === 'battlefield'
+  && entry.controller === player && entry.id !== exceptId && entry.types.includes('land'));
+const isKind = (object, word) => {
+  const kind = String(word).toLowerCase().replace(/s$/, '');
+  return (object.subtypes ?? []).includes(kind) || object.types.includes(kind);
+};
+
+/** "This land enters tapped unless <clause>": a test that is true when it enters untapped, or null if not read. */
+function unlessTest(clause) {
+  const text = clause.trim().replace(/\.$/, '');
+  let match;
+  if ((match = /^you control (\w+) or more other lands$/i.exec(text))) {
+    const n = countWord(match[1]);
+    return (state, actor, id) => landsOf(state, actor, id).length >= n;
+  }
+  if ((match = /^you control (\w+) or fewer other lands$/i.exec(text))) {
+    const n = countWord(match[1]);
+    return (state, actor, id) => landsOf(state, actor, id).length <= n;
+  }
+  if ((match = /^you control (\w+) or more basic lands$|^you control (a) basic land$/i.exec(text))) {
+    const n = countWord(match[1] ?? match[2]);
+    return (state, actor, id) => landsOf(state, actor, id).filter((entry) => (entry.supertypes ?? []).includes('basic')).length >= n;
+  }
+  if ((match = /^a player has (\w+) or less life$/i.exec(text))) {
+    const n = countWord(match[1]);
+    return (state) => livePlayers(state).some((player) => (state.life[player] ?? 0) <= n);
+  }
+  if ((match = /^you have (\w+) or more opponents$/i.exec(text))) {
+    const n = countWord(match[1]);
+    return (state, actor) => livePlayers(state).filter((player) => player !== actor).length >= n;
+  }
+  if ((match = /^your opponents control (\w+) or more lands$/i.exec(text))) {
+    const n = countWord(match[1]);
+    return (state, actor) => livePlayers(state).filter((player) => player !== actor)
+      .reduce((sum, player) => sum + landsOf(state, player, null).length, 0) >= n;
+  }
+  // Check lands: "you control a Mountain or a Forest"; also "a planeswalker", "a Mount or Vehicle".
+  if ((match = /^you control an? (\w+)(?: or (?:an? )?(\w+))?$/i.exec(text))) {
+    const kinds = [match[1], match[2]].filter(Boolean);
+    return (state, actor, id) => state.objects.some((entry) => entry.zone === 'battlefield' && entry.controller === actor
+      && entry.id !== id && kinds.some((kind) => isKind(entry, kind)));
+  }
+  return null;
+}
+
+/**
+ * How a land enters, from its own text: `{ tapped }`, `{ unless }` (a table
+ * test), `{ pay }` (life, shock lands), `{ reveal }` (card kinds, snarls), or
+ * `{ unmodelled }` for a wording not read here (it enters tapped, and the
+ * deck check says so). Null when the land says nothing about it.
+ */
+function landEntry(card) {
+  const name = String(card?.name ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const raw of String(card?.oracle_text ?? '').split('\n')) {
+    const line = raw.trim();
+    let match;
+    if (new RegExp(`^(?:this land|${name}) enters(?: the battlefield)? tapped\\.?$`, 'i').test(line)) return { tapped: true };
+    if ((match = /^As this land enters, you may pay (\d+) life\. If you don't, it enters tapped\.?$/i.exec(line))) {
+      return { pay: Number(match[1]) };
+    }
+    if ((match = /^As this land enters, you may reveal an? (\w+)(?: or (?:an? )?(\w+))? card from your hand\. If you don't, this land enters tapped\.?$/i.exec(line))) {
+      return { reveal: [match[1], match[2]].filter(Boolean) };
+    }
+    if ((match = /^This land enters tapped unless (.+)$/i.exec(line))) {
+      const unless = unlessTest(match[1]);
+      return unless ? { unless } : { unmodelled: line };
+    }
+    if ((match = /^If you control (\w+) or more other lands, this land enters tapped\.?$/i.exec(line))) {
+      const n = countWord(match[1]);
+      return { unless: (state, actor, id) => landsOf(state, actor, id).length < n };
+    }
+    if (new RegExp(`\\b(?:this land|it|${name}) enters(?: the battlefield)? tapped\\b`, 'i').test(line)) return { unmodelled: line };
+  }
+  return null;
+}
+
+/** A card in `actor`'s hand a snarl may reveal ("a Mountain or Forest card"), or null. */
+function revealable(state, actor, object, kinds) {
+  return state.objects.find((entry) => entry.zone === 'hand' && entry.controller === actor && entry.id !== object.id
+    && kinds.some((kind) => isKind(entry, kind))) ?? null;
+}
+
 function playActions(state, actor, object, card, { free = false } = {}) {
   const actions = [];
   const pool = state.game.pools[actor];
   if (object.types.includes('land')) {
     if ((object.zone === 'hand' || (object.zone === 'exile' && canPlayFromExile(state, actor, object)))
       && canPlayLandNow(state, actor)) {
-      actions.push({
-        type: 'playLand', player: actor, objectId: object.id,
-        label: `Play ${object.name}`,
-      });
+      const play = { type: 'playLand', player: actor, objectId: object.id, label: `Play ${object.name}` };
+      const entry = landEntry(card);
+      // The choice is made as the land is played: untapped for its price, or tapped.
+      if (entry?.pay != null) {
+        // 119.4: life can be paid only up to one's life total.
+        if ((state.life[actor] ?? 0) >= entry.pay) {
+          actions.push({ ...play, entry: 'pay', label: `Play ${object.name}, paying ${entry.pay} life (untapped)` });
+        }
+        actions.push({ ...play, entry: 'tapped', label: `Play ${object.name} tapped` });
+      } else if (entry?.reveal) {
+        const shown = revealable(state, actor, object, entry.reveal);
+        if (shown) actions.push({ ...play, entry: 'reveal', label: `Play ${object.name}, revealing ${shown.name} (untapped)` });
+        actions.push({ ...play, entry: 'tapped', label: shown ? `Play ${object.name} tapped` : play.label });
+      } else {
+        actions.push(play);
+      }
     }
     return actions;
   }
@@ -5792,11 +5932,11 @@ export function legalActions(state) {
         };
         action.fields = describeActionTargets(state, action);
         if (hasUnfillableTarget(action)) continue;
-        // "Add one mana of any color": the color is chosen as the mana is added.
-        const colors = action.mana ? anyColorOptions(state, ability, actor) : null;
-        if (colors) {
-          for (const color of colors) {
-            actions.push({ ...action, manaColor: color, label: `${action.label} → {${color}}` });
+        // "Add one mana of any color", "Add {R} or {G}": the color is chosen as the mana is added.
+        const choice = action.mana ? manaChoice(state, ability, actor) : null;
+        if (choice) {
+          for (const color of choice.colors) {
+            actions.push({ ...action, manaColor: color, label: `${action.label} → ${`{${color}}`.repeat(choice.count)}` });
           }
           continue;
         }
@@ -6438,6 +6578,25 @@ function takeAction(state, action) {
     if (!canPlayLandNow(draft, actor)) {
       return { state, error: 'A land can only be played in a main phase with an empty stack' };
     }
+    // How it enters (see landEntry): a price the player chose to pay, or tapped.
+    const entry = landEntry(card);
+    let entersTapped = Boolean(entry?.tapped || entry?.unmodelled);
+    if (entry?.unless) entersTapped = !entry.unless(draft, actor, object.id);
+    if (entry?.pay != null) {
+      if (action.entry === 'pay') {
+        if ((draft.life[actor] ?? 0) < entry.pay) return { state, error: `Can't pay ${entry.pay} life` };
+        draft.life[actor] -= entry.pay;
+        log(draft, `${actor} pays ${entry.pay} life for ${object.name}`);
+      } else {
+        entersTapped = true;
+      }
+    }
+    if (entry?.reveal) {
+      const shown = action.entry === 'reveal' ? revealable(draft, actor, object, entry.reveal) : null;
+      if (action.entry === 'reveal' && !shown) return { state, error: `No ${entry.reveal.join(' or ')} card to reveal` };
+      if (shown) log(draft, `${actor} reveals ${shown.name} for ${object.name}`);
+      else entersTapped = true;
+    }
     object.zone = 'battlefield';
     object.status.tapped = false;
     draft.game.landPlayed[actor] = true;
@@ -6446,8 +6605,7 @@ function takeAction(state, action) {
     log(draft, `${actor} plays ${object.name}`);
     flushDeferredTriggers(draft);
     recordEvent(draft, { type: 'enters', objectId: object.id, controller: actor });
-    // 305.7-style "enters tapped" text of the land itself.
-    if (/(?:^|\n)this land enters tapped\.?(?:\n|$)/i.test(card.oracle_text ?? '')) {
+    if (entersTapped) {
       object.status.tapped = true;
       log(draft, `${object.name} enters tapped`);
     }
@@ -6638,14 +6796,16 @@ function takeAction(state, action) {
       }
       resolved.game.pools[actor] = kept;
     }
-    const colors = anyColorOptions(draft, ability, actor);
-    if (colors) {
+    const choice = manaChoice(draft, ability, actor);
+    if (choice) {
+      const { colors } = choice;
       if (!colors.includes(action.manaColor)) {
         return { state, error: colors.length ? `Choose a color: ${colors.join(', ')}` : 'No color to add (903.4f)' };
       }
+      // The pool received the ability's words ("{R} or {G}"): the chosen mana replaces them.
       const pool = resolved.game.pools[actor];
-      const index = pool.findIndex((entry) => !/^\{[WUBRGC]\}$/.test(entry));
-      if (index >= 0) pool.splice(index, 1, `{${action.manaColor}}`);
+      const index = pool.findIndex((entry) => !/^\{[WUBRGC](?::\w+)?\}$/.test(entry));
+      if (index >= 0) pool.splice(index, 1, ...Array(choice.count).fill(`{${action.manaColor}}`));
     }
     return { state: stateBasedActions(resolved), error: null };
   }

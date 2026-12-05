@@ -204,7 +204,11 @@ floor (210px, or 20% of the window if less), and a long choice
 button instead of pushing the recap off the table. A disabled primary
 (`Attack with 0`, `Confirm` before a pick) drops the brass entirely, so it
 can't be mistaken for a live one. `Undo: …` keeps one width in the toolbar,
-with the whole gesture in its tooltip. On a Commander mat that also has an exile pile,
+with the whole gesture in its tooltip. A big hand
+tightens its fan so it stays clear of the Fan Content notice in the bottom
+right (measured with 11 cards: 0–2% of a card's box under it at 1024–1920
+wide, against 21% and 37% of the last two at 1280×813 before); a hand of 7
+is laid out as before. On a Commander mat that also has an exile pile,
 the command zone and exile share the second row of the zones column, so the
 column stays within the mat.
 
@@ -222,10 +226,17 @@ like any other action; when one is played, `actInSession` taps the sources
 (`autoPayTaps`: the colors the cost needs first, no mana left over, sources that
 hurt or sacrifice themselves last) and plays it as one undo step. Tapping lands
 by hand still works and is used first. "You may pay {X}" answered yes is paid
-the same way. Clicking a card in hand that can't be played says why
-(`You already played a land this turn.`, `… can only be cast in your main
-phase, with the stack empty.`, or `not enough untapped mana, or no legal
-target`). Cards are played by
+the same way. The seat of the person to act shows their mana (`Mana 5 · R G
+C`: at most how much their untapped sources and floating mana make, and in
+which colors; `manaAvailable` in the session view, from `untappedMana` in
+`game/ai.js`, which applies each mana ability as the auto-payer does).
+Clicking a card in hand that can't be played says why: `You already played a
+land this turn.`, `… can only be cast in your main phase, with the stack
+empty.`, `Shivan Dragon costs {4}{R}{R} (6 mana); you have 5 untapped mana.`,
+`Counterspell costs {U}{U}; your untapped mana can't make {U}.`, or, when the
+mana is there, `… the mana is there, so it needs a legal target (or another
+cost it asks for).` A land with a choice as it enters (a shock land: pay 2
+life or enter tapped) opens a menu of its plays. Cards are played by
 dragging them from the hand onto the table. Where the card is dropped never
 chooses anything: a spell with targets then opens the normal selection, even
 when it was dropped on a creature or a player. A target with only one legal

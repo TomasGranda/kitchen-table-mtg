@@ -10,7 +10,7 @@ state-based actions follow. How the pieces connect is in
 
 ```powershell
 node scripts/serve-game.js   # http://localhost:4174 (PORT overrides the port)
-node scripts/test-game.js    # 139 game-loop checks (about 10 s)
+node scripts/test-game.js    # 142 game-loop checks (about 10 s)
 ```
 
 The engine does not change `applyPlan`, `/api/card` or any viewer payload.
@@ -171,11 +171,38 @@ This land deals 2 damage to you."* resolves at once, damage included. The
 engine decides this itself instead of trusting the client. The resolution core
 records added mana as written (`{C}{C}`); the game layer splits a pure run of
 symbols into one pool entry per mana, so Sol Ring adds two `{C}` that can pay
-generic costs. Wordings that need a choice (`{G} or {U}`, "X mana of any one
-color") stay unusable until that choice is modelled.
+generic costs.
+
+**Mana with a choice.** A mana ability that lets the player choose as the mana
+is added (605.3b: it doesn't use the stack, so the choice is made then) offers
+one action per choice, labelled with what it adds: "Add one mana of any color"
+(`Birds of Paradise: {T}: Add one mana of any color → {G}`), "Add {R} or {G}"
+and "Add {R}, {G}, or {W}" (dual and tri lands, 395 lands), "Add three mana of
+any one color" (`→ {G}{G}{G}`), and "one mana of any color in your commander's
+color identity" (Command Tower, Arcane Signet; 903.4f: nothing without a
+commander). The pool used to receive the words ("{R} or {G}"), which paid for
+nothing. A mana ability written as reminder text (`({T}: Add {R} or {G}.)`,
+shock lands) is that line alone: the analyzer used to group the next line ("As
+this land enters, you may pay 2 life") with it, and the ability then refused
+to resolve.
+
+**Lands entering tapped.** A land's own text about how it enters is applied as
+it is played: "This land enters tapped."; "enters tapped unless" you control N
+or more / N or fewer other lands, N or more basic lands, a basic land, a
+[subtype] or a [subtype] (check lands, "a planeswalker"), a player has N or less
+life, you have N or more opponents, or your opponents control N or more lands;
+"If you control N or more other lands, this land enters tapped." Shock lands
+("As this land enters, you may pay 2 life. If you don't, it enters tapped.")
+offer two plays, `Play Stomping Ground, paying 2 life (untapped)` (only with
+the life, 119.4) and `Play Stomping Ground tapped`; snarls ("you may reveal a
+Mountain or Forest card from your hand") offer `…, revealing Mountain
+(untapped)` when the hand holds one. Any other wording about the land entering
+tapped (`If you were the starting player, this land enters tapped.`) makes it
+enter tapped, and the deck check says `Enters tapped: condition not modelled`.
+Lands put onto the battlefield by an effect (not played) don't read this text.
 
 **Mana and tokens.** "Add one mana of any color" offers one action per color
-(the pool used to receive the text "one mana of any color"). New objects a
+(see above). New objects a
 resolution creates are tokens; Treasure, Food and Clue get their 111.10
 abilities, and tokens leaving the battlefield cease to exist (704.5d).
 Powerstone's spending restriction isn't tracked, so its mana ability is left
