@@ -289,7 +289,7 @@ function scheduleAutoPass() {
       autoPassNoticeTurn = game.turn;
       showHint(game.step === 'main2'
         ? 'Nothing left to play: your turn ends. Undo to stay in your main phase.'
-        : 'Nothing left to play: your turn moves on. Undo to go back to your main phase.');
+        : 'Nothing left to play: on to combat. Undo to go back to your main phase.');
     }
     busy = true;
     aiShowedMove = false;
@@ -1312,7 +1312,8 @@ const COMBAT_ARROW_STEPS = new Set([
  */
 function combatArrows() {
   const game = state?.game;
-  if (!game || !COMBAT_ARROW_STEPS.has(game.step)) return [];
+  // A finished game shows its result, not the last combat.
+  if (!game || game.result || !COMBAT_ARROW_STEPS.has(game.step)) return [];
   const combat = game.combat ?? {};
   const opponents = players().filter((player) => player !== game.active && !isOut(player));
   const attacks = new Map();
@@ -2179,13 +2180,34 @@ function cardNode(object, where) {
 let promptHint = null;
 function showHint(text) {
   if (!text) return;
-  promptHint = { text, turn: state?.game.turn };
+  promptHint = { text, at: `${state?.game.turn}:${state?.game.step}` };
   if (state) renderPrompt();
 }
 
-/** The hint to show now: gone once a later turn gives the person a decision of their own. */
+/**
+ * The note goes in the centre line's right column, never in the prompt's own
+ * flow: a line appearing or clearing there moved the buttons under the cursor.
+ * With a recap showing it heads the recap box; otherwise it floats in the
+ * column, centred, taking no layout space.
+ */
+function renderPromptNote() {
+  document.querySelectorAll('.prompt-hint').forEach((node) => node.remove());
+  const hint = currentHint();
+  if (!hint) return;
+  const note = el('p', 'prompt-hint', hint);
+  note.setAttribute('role', 'status');
+  const box = document.querySelector('.recap');
+  if (box) {
+    note.classList.add('in-recap');
+    box.prepend(note);
+  } else {
+    $('recap').parentElement.append(note);
+  }
+}
+
+/** The hint to show now: gone once a later step gives the person a decision of their own. */
 function currentHint() {
-  if (promptHint && state.game.turn !== promptHint.turn && !aiActor && !autoPassAction()) promptHint = null;
+  if (promptHint && promptHint.at !== `${state.game.turn}:${state.game.step}` && !aiActor && !autoPassAction()) promptHint = null;
   return promptHint?.text ?? null;
 }
 for (const type of ['pointerdown', 'keydown']) {
@@ -2650,7 +2672,7 @@ function renderSpotlight() {
 
 function renderCombat() {
   els.combat.replaceChildren();
-  if (!PHASES[2].steps.includes(state.game.step) || state.game.step === 'endCombat') return;
+  if (state.game.result || !PHASES[2].steps.includes(state.game.step) || state.game.step === 'endCombat') return;
   const combat = state.game.combat ?? {};
   for (const id of combat.attackers ?? []) {
     const blockers = combat.blocks?.[id] ?? [];
@@ -2789,10 +2811,20 @@ function combatGateText() {
     const atMe = (game.combat?.attackers ?? []).filter((id) => targets[id] == null || targets[id] === gate.player
       || objectById(targets[id])?.controller === gate.player);
     const power = atMe.reduce((sum, id) => sum + powerOfObject(objectById(id)), 0);
-    const attack = `${nameOf(game.active)} attacks ${who === 'You' ? 'you' : who} with ${creatures(atMe.length)} (${power} power).`;
-    return actionNeedsInput(gate)
-      ? `${attack} ${who}: choose blockers, or take the damage.`
-      : `${attack} ${who} has no creature that can block.`;
+    const you = who === 'You';
+    const attack = `${nameOf(game.active)} attacks ${you ? 'you' : who} with ${creatures(atMe.length)} (${power} power)`;
+    const life = state.life?.[gate.player];
+    const stakes = life == null ? '.' : ` against ${you ? 'your' : `${who}'s`} ${life} life${power >= life ? ', as much as all of it' : ''}.`;
+    if (actionNeedsInput(gate)) return `${attack}${stakes} ${who}: choose blockers, or take the damage.`;
+    // Why there's nothing to choose: no creature, all tapped, or none able to block these.
+    const mine = (state.objects ?? []).filter((object) => object.zone === 'battlefield' && object.controller === gate.player && isCreature(object));
+    const has = you ? 'You have' : `${who} has`;
+    const whose = you ? 'Your' : `${who}'s`;
+    let why;
+    if (!mine.length) why = `${has} no creatures to block with.`;
+    else if (mine.every((object) => object.status?.tapped)) why = `${whose} ${mine.length === 1 ? 'only creature is' : 'creatures are all'} tapped.`;
+    else why = `${has} no creature that can block these attackers.`;
+    return `${attack}${stakes} ${why}`;
   }
   return `${who}: choose attackers, or skip combat.${swingBackNote(gate.player)}`;
 }
@@ -2864,10 +2896,9 @@ function renderRecap() {
 function renderPrompt() {
   renderRecap();
   els.prompt.replaceChildren();
-  const text = promptText();
-  if (text) els.prompt.append(el('p', 'prompt-text', text));
-  const hint = currentHint();
-  if (hint) els.prompt.append(el('p', 'prompt-hint', hint));
+  // Always there, even empty, so the controls keep their place.
+  els.prompt.append(el('p', 'prompt-text', promptText()));
+  renderPromptNote();
   // Stopped on someone else's turn for a play: offer to stop stopping for it.
   if (othersStop()) {
     const entries = playEntries().slice(0, 3);
@@ -3015,11 +3046,11 @@ function control(label, run, kind = 'secondary', disabled = false) {
 
 /** The one big button always names what happens next; secondary buttons are the alternatives. */
 function controlsModel() {
+  // Testing a deck, the next thing wanted is another game with it: Rematch leads.
   if (state.game.result) {
-    return [
-      control('New game…', () => openNewGame(), 'primary'),
-      ...(state.setup?.decks ? [control('Rematch (same decks, new shuffle)', () => rematch())] : []),
-    ];
+    return state.setup?.decks
+      ? [control('Rematch (same decks, new shuffle)', () => rematch(), 'primary'), control('New game…', () => openNewGame())]
+      : [control('New game…', () => openNewGame(), 'primary')];
   }
   // The computer plays its own seat: nothing to click until a person must act.
   if (aiActor) return [];

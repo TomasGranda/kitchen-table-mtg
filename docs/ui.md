@@ -276,14 +276,18 @@ step: you can cast an instant or use an ability now, or continue.`, and so on.
 While auto-pass is about to pass, the centre line shows `You: nothing to do
 here, passing…` instead of buttons that would vanish before they could be
 used. When it leaves the person's own main phase because nothing is left to
-play, it says so once per turn (`Nothing left to play: your turn moves on.
-Undo to go back to your main phase.`) and that pass is an undo point
-(`Undo: Auto-pass (end of turn)`), so one click brings the main phase back.
-That note, and every note on why a click did nothing, is a brass-edged line
-under the prompt, where the person is already looking; it stays until their
-next click or key, or until a later turn gives them a decision of their own.
-Toasts (a computer's moves, a resolved spell, a player who lost) appear below
-the toolbar, not over it.
+play, it says so once per turn (`Nothing left to play: on to combat. Undo to
+go back to your main phase.` from main 1, `… your turn ends …` from main 2)
+and that pass is an undo point (`Undo: Auto-pass (end of turn)`), so one
+click brings the main phase back. That note, and every note on why a click did
+nothing, is a brass-edged line in the centre line's right column (at the top
+of the "Since your last move" box when one shows), where it takes no layout
+space: a note appearing or clearing never moves the buttons. It stays until
+the person's next click or key, or until a later step gives them a decision
+of their own. The prompt line is always two lines tall and the button row
+keeps its height while the computer plays, so the buttons don't move under the
+cursor between states. Toasts (a computer's moves, a resolved spell, a player
+who lost) appear below the toolbar, not over it.
 
 **Since your last move.** When a computer seat starts acting, the page keeps
 the table as the person left it and collects the computer's moves. As soon as
@@ -319,12 +323,18 @@ at any stop.
 
 Combat declarations say what is at stake, from the table only (power on the
 battlefield, not predicted damage): `Opponent attacks you with 2 creatures (6
-power). You: choose blockers, or take the damage.`, and before attacking `You:
-choose attackers, or skip combat. The other side has 2 creatures (5 power) to
-swing back; you have 37 life.` (all of their creatures, since they untap on
-their turn). The end of a game says how and when: `Opponent went to 0 life.
-You won, after 13 turns.` (the turn count is the table's, both players'
-turns); the losing mat shows a `Lost` tag on its top edge, clear of its cards.
+power) against your 20 life. You: choose blockers, or take the damage.` (with
+`, as much as all of it` when the power reaches the life total), and with
+nothing to choose, why: `Your only creature is tapped.`, `You have no
+creatures to block with.` or `You have no creature that can block these
+attackers.` Before attacking: `You: choose attackers, or skip combat. The
+other side has 2 creatures (5 power) to swing back; you have 37 life.` (all of
+their creatures, since they untap on their turn). The end of a game says how
+and when: `Opponent went to 0 life. You won, after 13 turns.` (the turn count
+is the table's, both players' turns); the losing mat shows a `Lost` tag on its
+top edge, clear of its cards, and the combat arrows and combat list clear.
+With the decks known, `Rematch (same decks, new shuffle)` is the primary
+button and `New game…` the secondary one.
 
 `End turn` still goes through every remaining step (500.1: "Each of these
 phases takes place every turn, even if nothing happens during the phase";
