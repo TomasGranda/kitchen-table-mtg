@@ -2719,7 +2719,7 @@ function renderSeat(element, player) {
   // The person to act: how much mana their untapped sources (and pool) can
   // make, and its colors, so a turn with rocks and Treasures needs no counting.
   const mana = state.manaAvailable;
-  if (mana?.player === player) {
+  if (mana?.player === player && mana.total > 0) {
     const tag = el('span', 'tag mana-count', `Mana ${mana.total}${mana.colors.length ? ` · ${mana.colors.join(' ')}` : ''}`);
     tag.title = `Untapped sources and floating mana: up to ${mana.total} mana${mana.colors.length ? `, in ${mana.colors.join(', ')}` : ''}`;
     tags.append(tag);
