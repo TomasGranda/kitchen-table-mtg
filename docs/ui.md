@@ -81,10 +81,15 @@ before them gets a real decision. The page remembers, for the tab's session,
 whose hand was last shown, so neither Undo nor a reload shows a hand to the
 wrong person. Games with one person against computers never show the panel.
 
-When the panel asks for a response on someone else's turn or spell (a plain
-priority stop, not a required decision), it also offers `Beto passes`: the
-person says no across the table and the game goes on without the screen
-changing hands twice. When a person shows their hand, the "Since your last
+When the panel only asks for a response on someone else's turn or spell (a
+plain priority stop, not a required decision), it says so (`Beto may respond ·
+Ask Beto: any response to Shock? If not, click "Beto says no". To respond,
+pass Beto the screen.`), and `Beto says no` is its primary button: the answer
+is given across the table and the game goes on without the screen changing
+hands twice. `Show Beto's hand` is there for a response. While any panel is
+up, Undo (and Ctrl+Z) is off, since it would bring the previous person's
+decision, and their hand, back to whoever has the screen; the Undo label uses
+seat names (`Undo: Pass (Beto)`). When a person shows their hand, the "Since your last
 move" box tells them what happened since they last had the screen (`Life: Beto
 17 → 14 · Ana cast Lava Spike.`), as it does after a computer's turn.
 

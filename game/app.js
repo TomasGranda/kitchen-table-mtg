@@ -1069,6 +1069,8 @@ const sendDefault = guarded((action) => post(defaultPayload(action)));
 const sendAction = guarded((action) => post(action));
 
 const undo = guarded(async () => {
+  // Ctrl+Z too: no undo while the screen is being passed (see renderControls).
+  if (state && handView(handOwner()).covered) return;
   pending = null;
   // Back where the person was deciding: don't pass it away again by itself.
   autoPassHeld = true;
@@ -2650,6 +2652,21 @@ function handView(owner) {
   return { covered: owner };
 }
 
+/**
+ * The pass for `seat` when all it is offered is a chance to respond on
+ * someone else's turn or spell (no decision the rules require): most of the
+ * time the answer is "no", given across the table. Null otherwise.
+ */
+function optionalResponse(seat) {
+  const actions = state.legalActions ?? [];
+  const pass = actions.find((action) => action.type === 'pass' && action.player === seat);
+  if (!pass) return null;
+  const required = actions.some((action) => action.player === seat
+    && ['answerChoice', 'putTrigger', 'declineFreeCast', 'declineWard', 'keepHand', 'bottomCards', ...COMBAT_GATES].includes(action.type));
+  const theirs = state.stack?.length ? state.stack.at(-1).controller !== seat : state.game.active !== seat;
+  return !required && theirs ? pass : null;
+}
+
 /** Whether the person priority waits on can't act yet: their hand is behind the panel. */
 const handCovered = (owner) => handView(owner).covered != null;
 
@@ -2664,12 +2681,20 @@ function renderHand() {
     els.handLabel.textContent = '';
     els.hand.classList.remove('reveal');
     hidePreview();
+    const pass = optionalResponse(seat);
+    const optional = Boolean(pass);
+    const top = state.stack?.at(-1);
     const panel = el('div', `handoff seat-${seat}`);
-    panel.append(
-      el('strong', '', `${who} to act`),
-      el('span', '', `Pass the screen to ${who === 'You' ? 'the player in the You seat' : who}. The hand stays hidden until then.`),
-    );
-    const show = el('button', 'control primary', `Show ${who === 'You' ? 'my' : `${who}'s`} hand`);
+    panel.append(...(optional
+      ? [
+        el('strong', '', `${who} may respond`),
+        el('span', '', `Ask ${who}: any response ${top ? `to ${top.name}` : `before ${nameOf(state.game.active)}'s ${STEP_NAME[state.game.step]?.toLowerCase() ?? 'step'} ends`}? If not, click "${who} says no". To respond, pass ${who} the screen.`),
+      ]
+      : [
+        el('strong', '', `${who} to act`),
+        el('span', '', `Pass the screen to ${who}. The hand stays hidden until then.`),
+      ]));
+    const show = el('button', `control ${optional ? '' : 'primary'}`, `Show ${who}'s hand`);
     show.type = 'button';
     show.addEventListener('click', () => {
       setShownHand(seat);
@@ -2679,20 +2704,15 @@ function renderHand() {
       render();
     });
     const buttons = el('div', 'handoff-buttons');
-    buttons.append(show);
-    // A chance to respond on someone else's turn or spell: the person can say
-    // "no" across the table without the screen changing hands twice.
-    const pass = (state.legalActions ?? []).find((action) => action.type === 'pass' && action.player === seat);
-    const optional = pass && !(state.legalActions ?? []).some((action) => action.player === seat
-      && ['answerChoice', 'putTrigger', 'declineFreeCast', 'declineWard', 'keepHand', 'bottomCards', ...COMBAT_GATES].includes(action.type))
-      && (state.stack?.length ? state.stack.at(-1).controller !== seat : state.game.active !== seat);
+    // The person can say "no" across the table without the screen changing hands twice.
     if (optional) {
-      const skip = el('button', 'control', `${who} passes`);
+      const skip = el('button', 'control primary', `${who} says no`);
       skip.type = 'button';
-      skip.title = `${who} doesn't respond: the game goes on without showing ${who === 'You' ? 'your' : 'their'} hand.`;
+      skip.title = `${who} doesn't respond: the game goes on without showing their hand.`;
       skip.addEventListener('click', () => sendAction(pass));
       buttons.append(skip);
     }
+    buttons.append(show);
     panel.append(buttons);
     els.hand.replaceChildren(panel);
     return;
@@ -2851,7 +2871,11 @@ function promptText() {
   }
   if (aiActor) return `${nameOf(aiActor)} (AI) is playing…`;
   const handoff = handView(handOwner()).covered;
-  if (handoff) return `${nameOf(handoff)} to act: pass the screen, then show the hand.`;
+  if (handoff) {
+    return optionalResponse(handoff)
+      ? `${nameOf(handoff)} may respond: ask across the table.`
+      : `${nameOf(handoff)} to act: pass the screen, then show the hand.`;
+  }
   if (pending) {
     const { action } = pending;
     const who = nameOf(action.player);
@@ -3317,9 +3341,13 @@ function renderControls() {
   }
   renderAutoPass();
   const info = state.undo ?? {};
-  els.undo.disabled = busy || !info.available;
-  els.undo.textContent = info.available ? `Undo: ${info.label}` : 'Undo';
-  els.undo.title = 'Undo the last action (Ctrl+Z)';
+  // Hot-seat: with the screen being passed, an undo would bring back the
+  // previous person's decision, and their hand, to whoever has the screen.
+  const covered = handView(handOwner()).covered;
+  els.undo.disabled = busy || !info.available || Boolean(covered);
+  const label = String(info.label ?? '').replace(/\((you|opponent|left|across|right)\)/g, (whole, seat) => (players().includes(seat) ? `(${nameOf(seat)})` : whole));
+  els.undo.textContent = info.available ? `Undo: ${label}` : 'Undo';
+  els.undo.title = covered ? `Undo is off while the screen passes to ${nameOf(covered)}` : 'Undo the last action (Ctrl+Z)';
   ng.open.disabled = busy;
   const setup = state.setup?.decks ? state.setup : null;
   ng.seedInfo.textContent = setup ? `Seed ${setup.seed} · ${setup.startingLife} life` : 'Test decks, fixed order';
