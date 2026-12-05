@@ -177,14 +177,46 @@ const endingMyTurn = (view, me) => endingTurn === view.game.turn && view.game.ac
 /** The turn whose "nothing left to play" notice was shown. */
 let autoPassNoticeTurn = null;
 
+// Plays the person said not to stop for, this game ("Don't stop for Auntie
+// Blyte's ability"): an ability always available is no reason to stop at
+// every step of every other turn. Keyed by object and action type; a new game
+// (a new seed) starts with none.
+let ignoredStops = { seed: null, keys: new Set() };
+function ignoredPlays() {
+  const seed = state?.setup?.seed ?? null;
+  if (ignoredStops.seed !== seed) ignoredStops = { seed, keys: new Set() };
+  return ignoredStops.keys;
+}
+const stopKey = (action) => `${action.objectId}:${action.type}`;
+
+/** What the person to act could do besides passing, grouped by what the prompt calls it. */
+function playEntries(view = state) {
+  const me = (view.legalActions ?? []).find((action) => action.type === 'pass')?.player;
+  const ignored = ignoredPlays();
+  const entries = [];
+  for (const action of view.legalActions ?? []) {
+    if (action.player !== me || action.mana || action.type === 'pass') continue;
+    const name = objectById(action.objectId)?.name;
+    if (!name || ignored.has(stopKey(action))) continue;
+    const label = action.type === 'activate' || action.type === 'loyalty' ? `${name}'s ability` : name;
+    const entry = entries.find((item) => item.label === label) ?? (entries.push({ label, keys: new Set() }), entries.at(-1));
+    entry.keys.add(stopKey(action));
+  }
+  return entries;
+}
+
 /** Whether the person to act should get to decide here (see above). */
 function autoPassStops(view) {
   const me = (view.legalActions ?? []).find((action) => action.type === 'pass')?.player;
   const { game } = view;
   const top = view.stack?.at(-1);
-  if (top) return top.controller !== me && view.canAct;
+  // On another player's turn (or their spell on the stack), plays the person
+  // said not to stop for don't count.
+  const others = view.canAct && playEntries(view).length > 0;
+  if (top) return top.controller !== me && others;
   if (!view.canAct || endingMyTurn(view, me)) return false;
   if (game.active === me) return game.step === 'main1' || game.step === 'main2';
+  if (!others) return false;
   // Combat only matters when someone attacks: "declares 0 attackers" is no reason to stop.
   const attacking = (game.combat?.attackers?.length ?? 0) > 0;
   return game.step === 'end'
@@ -194,16 +226,16 @@ function autoPassStops(view) {
 
 /** What the person could do right now besides passing, by card name (for the prompt). */
 function availablePlays() {
+  return playEntries().map((entry) => entry.label);
+}
+
+/** A stop on someone else's turn or spell, which the person may choose to skip from now on. */
+function othersStop() {
+  if (!state || pending || aiActor || !autoPassOn || state.game.result) return false;
   const me = (state.legalActions ?? []).find((action) => action.type === 'pass')?.player;
-  const names = [];
-  for (const action of state.legalActions ?? []) {
-    if (action.player !== me || action.mana || action.type === 'pass') continue;
-    const name = objectById(action.objectId)?.name;
-    if (!name) continue;
-    const label = action.type === 'activate' || action.type === 'loyalty' ? `${name}'s ability` : name;
-    if (!names.includes(label)) names.push(label);
-  }
-  return names;
+  if (!me || (state.legalActions ?? []).some((action) => COMBAT_GATES.includes(action.type))) return false;
+  const top = state.stack?.at(-1);
+  return top ? top.controller !== me : state.game.active !== me;
 }
 
 /** "You can play: Lightning Bolt, Auntie Blyte's ability." for a stop the person didn't ask for. */
@@ -1029,7 +1061,7 @@ function announceChanges() {
   for (const player of state.game.eliminated ?? []) {
     if ((previousState.game?.eliminated ?? []).includes(player)) continue;
     const toast = el('div', 'toast out');
-    toast.append(el('strong', '', nameOf(player)), el('span', '', 'left the game'));
+    toast.append(el('strong', '', nameOf(player)), el('span', '', 'lost the game'));
     els.toasts.append(toast);
     window.setTimeout(() => toast.remove(), 3200);
   }
@@ -2100,13 +2132,17 @@ function cardNode(object, where) {
   // once the pointer has really moved onto the card, not when a redraw slides
   // a card under a still pointer.
   const look = () => {
-    if (pointerStill() || els.preview.dataset.id === String(object.id)) return;
-    showPreview(object.id, node);
+    if (pointerStill()) return;
+    node.classList.add('lifted');
+    if (els.preview.dataset.id !== String(object.id)) showPreview(object.id, node);
   };
   node.addEventListener('mouseenter', look);
   node.addEventListener('pointermove', look);
   node.addEventListener('focus', () => showPreview(object.id, node));
-  node.addEventListener('mouseleave', hidePreview);
+  node.addEventListener('mouseleave', () => {
+    node.classList.remove('lifted');
+    hidePreview();
+  });
   node.addEventListener('blur', hidePreview);
   node.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -2135,15 +2171,29 @@ function cardNode(object, where) {
   return node;
 }
 
-/** A short-lived note at the top of the table (why a click did nothing). */
+/**
+ * A note under the prompt (why a click did nothing, why the turn moved on),
+ * where the person is already looking. It stays until their next click or
+ * key, so it can't be missed by looking away for a moment.
+ */
+let promptHint = null;
 function showHint(text) {
   if (!text) return;
-  for (const old of els.toasts.querySelectorAll('.toast.hint')) old.remove();
-  const toast = el('div', 'toast hint');
-  toast.setAttribute('role', 'status');
-  toast.append(el('span', '', text));
-  els.toasts.append(toast);
-  window.setTimeout(() => toast.remove(), 3200);
+  promptHint = { text, turn: state?.game.turn };
+  if (state) renderPrompt();
+}
+
+/** The hint to show now: gone once a later turn gives the person a decision of their own. */
+function currentHint() {
+  if (promptHint && state.game.turn !== promptHint.turn && !aiActor && !autoPassAction()) promptHint = null;
+  return promptHint?.text ?? null;
+}
+for (const type of ['pointerdown', 'keydown']) {
+  document.addEventListener(type, () => {
+    if (!promptHint) return;
+    promptHint = null;
+    if (state) renderPrompt();
+  }, { capture: true });
 }
 
 /** Why a card in the hand has nothing to do right now, in the game's terms. */
@@ -2623,16 +2673,25 @@ function renderCombat() {
 function promptText() {
   if (state.game.result) {
     const { winner, reason } = state.game.result;
-    return winner ? `${nameOf(winner)} won (${reason}).` : 'The game is a draw.';
+    const turns = `after ${state.game.turn} turn${state.game.turn === 1 ? '' : 's'}`;
+    if (!winner) return `The game is a draw, ${turns}: the last players left lost together.`;
+    // The engine's reasons (leaveGame): life, commander damage, or drawing from an empty library.
+    const why = {
+      life: 'went to 0 life',
+      commander: 'took 21 combat damage from one commander',
+    }[reason] ?? 'had to draw from an empty library';
+    const losers = players().filter((player) => player !== winner);
+    const who = losers.length === 1 ? nameOf(losers[0]) : 'The last player out';
+    return `${who} ${why}. ${nameOf(winner)} won, ${turns}.`;
   }
   if (aiActor) return `${nameOf(aiActor)} (AI) is playing…`;
   if (pending) {
     const { action } = pending;
     const who = nameOf(action.player);
     if (action.type === 'declareAttackers') {
-      return (action.defenders ?? []).length > 1
+      return ((action.defenders ?? []).length > 1
         ? `${who}: click creatures to attack ${typeof pending.defender === 'number' ? (objectById(pending.defender)?.name ?? 'it') : nameOf(pending.defender)}, or drag each one onto the player it attacks.`
-        : `${who}: click creatures to attack with, or drag them onto ${nameOf(action.defenders?.[0])}.`;
+        : `${who}: click creatures to attack with, or drag them onto ${nameOf(action.defenders?.[0])}.`) + swingBackNote(action.player);
     }
     if (action.type === 'declareBlockers') {
       return pending.selectedBlocker == null
@@ -2687,6 +2746,8 @@ function promptText() {
   }
   const ward = (state.legalActions ?? []).find((a) => a.type === 'declineWard');
   if (ward) return `${nameOf(ward.player)} must pay the ward cost or the spell is countered.`;
+  const combatText = combatGateText();
+  if (combatText) return combatText;
   const top = state.stack?.at(-1);
   // Why the table is waiting here (auto-pass stops only where a play makes sense),
   // naming the plays that make it worth stopping.
@@ -2708,6 +2769,46 @@ function promptText() {
     }
   }
   return '';
+}
+
+const powerOfObject = (object) => Number(object?.effectivePower ?? object?.power) || 0;
+const creatures = (n) => `${n} creature${n === 1 ? '' : 's'}`;
+
+/**
+ * The sentence for a combat declaration waiting on a person: who attacks them
+ * and with how much power (blockers), or what could swing back (attackers).
+ * Facts from the table only: power on the battlefield, not predicted damage.
+ */
+function combatGateText() {
+  const gate = (state.legalActions ?? []).find((a) => a.type === 'declareAttackers' || a.type === 'declareBlockers');
+  if (!gate) return '';
+  const { game } = state;
+  const who = nameOf(gate.player);
+  if (gate.type === 'declareBlockers') {
+    const targets = game.combat?.attackTargets ?? {};
+    const atMe = (game.combat?.attackers ?? []).filter((id) => targets[id] == null || targets[id] === gate.player
+      || objectById(targets[id])?.controller === gate.player);
+    const power = atMe.reduce((sum, id) => sum + powerOfObject(objectById(id)), 0);
+    const attack = `${nameOf(game.active)} attacks ${who === 'You' ? 'you' : who} with ${creatures(atMe.length)} (${power} power).`;
+    return actionNeedsInput(gate)
+      ? `${attack} ${who}: choose blockers, or take the damage.`
+      : `${attack} ${who} has no creature that can block.`;
+  }
+  return `${who}: choose attackers, or skip combat.${swingBackNote(gate.player)}`;
+}
+
+/**
+ * Before attacking: what the other side could swing back with on its turn
+ * (all of its creatures untap then), against the attacker's life.
+ */
+function swingBackNote(player) {
+  const others = (state.objects ?? []).filter((object) => object.zone === 'battlefield' && object.controller !== player
+    && !isOut(object.controller) && isCreature(object));
+  const power = others.reduce((sum, object) => sum + powerOfObject(object), 0);
+  const life = state.life?.[player];
+  if (!others.length || life == null) return '';
+  const who = nameOf(player);
+  return ` The other side has ${creatures(others.length)} (${power} power) to swing back; ${who === 'You' ? 'you have' : `${who} has`} ${life} life.`;
 }
 
 /**
@@ -2765,6 +2866,27 @@ function renderPrompt() {
   els.prompt.replaceChildren();
   const text = promptText();
   if (text) els.prompt.append(el('p', 'prompt-text', text));
+  const hint = currentHint();
+  if (hint) els.prompt.append(el('p', 'prompt-hint', hint));
+  // Stopped on someone else's turn for a play: offer to stop stopping for it.
+  if (othersStop()) {
+    const entries = playEntries().slice(0, 3);
+    if (entries.length) {
+      const row = el('div', 'prompt-row');
+      for (const entry of entries) {
+        const chip = el('button', 'chip quiet', `Don't stop for ${entry.label}`);
+        chip.type = 'button';
+        chip.title = 'For the rest of this game, auto-pass ignores this play on other players\' turns. You can still play it whenever you stop.';
+        chip.addEventListener('click', () => {
+          for (const key of entry.keys) ignoredPlays().add(key);
+          render();
+          scheduleAutoPass();
+        });
+        row.append(chip);
+      }
+      els.prompt.append(row);
+    }
+  }
   if (pending) {
     const { action } = pending;
     if (action.type === 'declareAttackers' && (action.defenders ?? []).length > 1) {
@@ -2983,12 +3105,10 @@ function renderControls() {
   // A commander's owner decides on the command zone before anyone else acts;
   // a free cast during a resolution is decided by its player.
   const priority = state.game.commanderChoices?.[0]?.owner ?? state.game.freeCast?.player ?? state.game.priority;
-  if (priority && !state.game.result) {
-    const actor = aiActor ?? priority;
-    const label = aiActor ? `${nameOf(actor)} (AI) is playing`
-      : autoPassAction() ? `${nameOf(actor)}: nothing to do here, passing…`
-        : `${nameOf(actor)} to act`;
-    els.controls.append(el('span', `acting seat-${actor}`, label));
+  // While a computer seat plays, the prompt already says so: no second label.
+  if (priority && !state.game.result && !aiActor) {
+    const label = autoPassAction() ? `${nameOf(priority)}: nothing to do here, passing…` : `${nameOf(priority)} to act`;
+    els.controls.append(el('span', `acting seat-${priority}`, label));
   }
   for (const entry of controlsModel()) {
     const button = el('button', `control ${entry.kind}`, entry.label);

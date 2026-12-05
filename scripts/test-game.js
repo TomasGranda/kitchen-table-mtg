@@ -417,6 +417,14 @@ check('combat keywords and unmodeled wordings are read from card text', () => {
     ['flying', 'trample'],
   );
   assert.deepEqual(keywordsFrom('{T}: Add {G}.'), []);
+  // Keywords printed as a list on one line (Goldnight Castigator, Rorix Bladewing).
+  assert.deepEqual(keywordsFrom('Flying, haste\nIf a source would deal damage to you, it deals double that damage to you instead.'), ['flying', 'haste']);
+  // Of a list with unmodelled keywords, only the modelled ones.
+  assert.deepEqual(keywordsFrom('Flying, ward {2}'), ['flying']);
+  assert.deepEqual(keywordsFrom('Flying, protection from black'), ['flying']);
+  // A level or station line is conditional, and a sentence is not a keyword line.
+  assert.deepEqual(keywordsFrom('9+ | Flying, first strike'), []);
+  assert.deepEqual(keywordsFrom('Other creatures you control have flying, haste and trample.'), []);
   // "This creature can't block." is enforced when blockers are declared; other block wordings aren't.
   assert.equal(unsupportedCombatFrom("This creature can't block."), null);
   assert.equal(unsupportedCombatFrom("This creature can't block creatures with flying."), 'block');
@@ -3303,6 +3311,17 @@ check('702.62 suspend (Greater Gargadon): time counters, sacrifices from exile, 
   assert.equal(named(game, 'Greater Gargadon').zone, 'battlefield');
   game = passUntil(game, (next) => legalActions(next).some((entry) => entry.type === 'declareAttackers'), 40);
   assert.ok(actionOf(game, (entry) => entry.type === 'declareAttackers').candidates.some((entry) => entry.id === gargadon.id), 'haste');
+});
+
+check('702.10 haste from a keyword list ("Flying, haste"): Goldnight Castigator attacks the turn it enters', () => {
+  let game = batchGame({ hand: ['Goldnight Castigator'], bf: [] });
+  const castigator = named(game, 'Goldnight Castigator');
+  game.game.pools.you = Array(4).fill('{R}');
+  game = settle(act(game, actionOf(game, (entry) => entry.type === 'cast' && entry.objectId === castigator.id)));
+  assert.equal(named(game, 'Goldnight Castigator').zone, 'battlefield');
+  assert.deepEqual(named(game, 'Goldnight Castigator').abilities.filter((a) => ['flying', 'haste'].includes(a)), ['flying', 'haste']);
+  game = passUntil(game, (next) => legalActions(next).some((entry) => entry.type === 'declareAttackers'), 40);
+  assert.ok(actionOf(game, (entry) => entry.type === 'declareAttackers').candidates.some((entry) => entry.id === castigator.id));
 });
 
 check('708 face down: morph (Fortune Thief) and manifest dread (Dissection Tools)', () => {

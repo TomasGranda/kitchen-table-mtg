@@ -33,7 +33,7 @@ node scripts/serve-game.js         # http://localhost:4174
 ## Running the tests
 
 ```
-node scripts/test-game.js          # 136 checks, about 10 seconds
+node scripts/test-game.js          # 137 checks, about 10 seconds
 node scripts/test-resolution.js    # 324 checks, about 5 minutes
 npm test                           # both
 ```

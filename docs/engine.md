@@ -10,7 +10,7 @@ state-based actions follow. How the pieces connect is in
 
 ```powershell
 node scripts/serve-game.js   # http://localhost:4174 (PORT overrides the port)
-node scripts/test-game.js    # 136 game-loop checks (about 10 s)
+node scripts/test-game.js    # 137 game-loop checks (about 10 s)
 ```
 
 The engine does not change `applyPlan`, `/api/card` or any viewer payload.
@@ -339,6 +339,16 @@ keywords are the standalone keyword lines found in the corpus: `flying` (218),
 `trample` (76), `vigilance` (51), `haste` (44), `reach` (41), `lifelink` (37),
 `deathtouch` (36), `menace` (32), `defender` (30), `first strike` (22),
 `double strike` (12) and `indestructible` (5).
+
+Keywords printed together on one line are read too (`keywordsFrom`): a line
+that is a comma-separated list of keyword phrases (`Flying, haste` on Rorix
+Bladewing and Goldnight Castigator) gives each modelled keyword in it, and a
+list with unmodelled ones (`Flying, ward {2}`, `Flying, protection from
+black`) gives only the modelled ones. A line with any part that isn't a
+keyword phrase (a sentence, a level or station line such as `9+ | Flying,
+first strike`) gives none. Measured on the 38,895-card catalog: 944 cards have
+a list made only of modelled keywords and 182 more mix them with others (1,078
+creatures in all); before this, all of them lost those keywords.
 
 Attack triggers were measured line by line (a sentence-based split undercounts
 triggers that follow a keyword on the same line): 1,912 attack-trigger lines,

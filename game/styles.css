@@ -132,10 +132,11 @@ button { font: inherit; color: inherit; }
   box-shadow: 0 0 0 3px var(--brass), 0 0 26px rgb(227 180 81 / 0.4), 0 10px 28px rgb(0 0 0 / 0.45);
 }
 .mat.out .mat-surface { filter: grayscale(0.85) brightness(0.55); }
+/* On the mat's top edge, not over its cards. */
 .mat.out::after {
-  content: 'Left the game';
+  content: 'Lost';
   position: absolute;
-  inset: 50% auto auto 50%;
+  inset: 0 auto auto 50%;
   transform: translate(-50%, -50%);
   padding: 6px 14px;
   border-radius: 999px;
@@ -399,7 +400,9 @@ button { font: inherit; color: inherit; }
 /* Pointing at a hand card lifts it a little; the readable zoom is a separate
    layer over it (.preview.hand-zoom) that ignores clicks, so the neighbours
    stay clickable. The card itself barely grows, so it covers no neighbour. */
-.hand .card:hover, .hand .card:focus-visible {
+/* .lifted, not :hover: app.js sets it on a real pointer move, so a hand that
+   re-fans under a still pointer lifts no card (which a second click would play). */
+.hand .card.lifted, .hand .card:focus-visible {
   --lift: calc(var(--hand-w) * -0.3);
   --rot: 0deg;
   --scale: 1.04;
@@ -412,7 +415,7 @@ button { font: inherit; color: inherit; }
   --rot: calc(var(--fan) * 1.6deg);
   margin-inline: calc(var(--hand-w) * -0.06);
 }
-.hand.reveal .card:hover, .hand.reveal .card:focus-visible { --lift: calc(var(--hand-w) * -0.56); --rot: 0deg; }
+.hand.reveal .card.lifted, .hand.reveal .card:focus-visible { --lift: calc(var(--hand-w) * -0.56); --rot: 0deg; }
 .hand .card.actionable { box-shadow: 0 0 0 2px var(--brass), 0 0 16px rgb(227 180 81 / 0.45); }
 .hand-empty { color: var(--paper-dim); font-size: 13px; margin-top: 30px; pointer-events: none; }
 
@@ -930,6 +933,9 @@ body:has(.spotlight.show) :is(.controls, .prompt-row) { max-width: calc(100vw - 
 .control:disabled, .tool:disabled { opacity: 0.45; cursor: not-allowed; }
 .chip { padding: 4px 10px; background: rgb(255 255 255 / 0.1); font-size: 12px; }
 .chip:hover, .chip.on { background: rgb(227 180 81 / 0.3); }
+/* A secondary offer under the prompt ("Don't stop for …"). */
+.chip.quiet { background: none; color: var(--paper-dim); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18); }
+.chip.quiet:hover { color: var(--paper); background: rgb(255 255 255 / 0.08); }
 /* Chosen: filled brass with a check, not just an outline. */
 .chip.on { background: var(--brass); color: #1b150e; font-weight: 700; box-shadow: 0 0 0 1px var(--brass); }
 .chip.on::before { content: '✓ '; }
@@ -1059,8 +1065,19 @@ body.welcoming .drawer-toggle { visibility: hidden; }
   cursor: pointer;
 }
 .link-button:hover { color: var(--paper); }
-/* A note on why a click did nothing. */
-.toast.hint span { color: var(--paper); }
+/* A note under the prompt (why a click did nothing, why the turn moved on),
+   kept until the next click or key. */
+.prompt-hint {
+  margin: 0;
+  max-width: 60ch;
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--paper);
+  background: rgb(227 180 81 / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(227 180 81 / 0.45);
+  text-wrap: pretty;
+}
 
 /* "While you waited": what the computer did, shown above the prompt until the person acts. */
 /* Kept short so it never makes the centre line (and the mats) change height. */
@@ -1118,18 +1135,19 @@ body.welcoming .drawer-toggle { visibility: hidden; }
   /* Above the hand (z-index 5, its cards stack inside it), so a spread
      opening hand never covers the notice. */
   z-index: 8;
-  max-width: min(250px, 22vw);
-  /* Its own dark backing, so it stays readable over card art. */
-  padding: 3px 6px;
+  max-width: min(270px, 24vw);
+  /* Its own dark backing, so it stays readable over card art. Small print at
+     10px (links 11px), above 4.5:1 contrast on that backing. */
+  padding: 4px 8px;
   border-radius: 6px;
-  background: rgb(20 15 10 / 0.88);
+  background: rgb(20 15 10 / 0.92);
   text-align: right;
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.35;
-  color: rgb(236 224 200 / 0.45);
+  color: rgb(236 224 200 / 0.66);
 }
-.legal a { color: inherit; }
-.legal:hover { color: rgb(236 224 200 / 0.85); }
+.legal a { color: rgb(236 224 200 / 0.8); font-size: 11px; }
+.legal:hover, .legal:hover a { color: rgb(236 224 200 / 0.9); }
 
 /* ------------------------------------------------------------ zone viewer */
 /* Graveyards and exile shown as cards over the table; not modal, so a card
@@ -1314,9 +1332,10 @@ body.welcoming .drawer-toggle { visibility: hidden; }
   100% { opacity: 0; transform: translate(-50%, -54%) scale(1); }
 }
 
+/* Below the toolbar, not over it. */
 .toasts {
   position: fixed;
-  top: 12px;
+  top: 52px;
   left: 50%;
   z-index: 55;
   display: grid;

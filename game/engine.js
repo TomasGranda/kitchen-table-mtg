@@ -220,12 +220,25 @@ function withoutReminders(text) {
   return String(text ?? '').replace(/\([^)]*\)/g, ' ');
 }
 
-/** Only standalone keyword lines are treated as modelled combat keywords. */
+// One keyword phrase on a keyword line: a few words, maybe with a cost or a
+// number ("ward {2}", "toxic 1", "protection from black").
+const KEYWORD_PHRASE = /^[a-z][a-z'-]*(?: [a-z][a-z'-]*){0,4}(?: (?:\{[^}]+\})+| \d+)?$/;
+
+/**
+ * Modelled combat keywords from keyword lines only: a line that is a keyword
+ * ("Flying") or a comma-separated list of them, as printed ("Flying, haste",
+ * "Flying, ward {2}"). A line with any part that isn't a keyword phrase (a
+ * sentence, a level or station line like "9+ | Flying, first strike") gives
+ * none; of a list, only the modelled keywords are taken.
+ */
 export function keywordsFrom(text) {
-  return COMBAT_KEYWORDS.filter((keyword) => withoutReminders(text)
-    .split(/\r?\n/)
-    .map((line) => line.replace(/[.]/g, '').trim().toLowerCase())
-    .includes(keyword));
+  const found = new Set();
+  for (const raw of withoutReminders(text).split(/\r?\n/)) {
+    const parts = raw.replace(/[.]/g, '').trim().toLowerCase().split(/\s*,\s*/);
+    if (!parts.every((part) => KEYWORD_PHRASE.test(part))) continue;
+    for (const part of parts) if (COMBAT_KEYWORDS.includes(part)) found.add(part);
+  }
+  return COMBAT_KEYWORDS.filter((keyword) => found.has(keyword));
 }
 
 const MUST_ATTACK = /^(?:this creature|[^,]+) attacks each combat if able$/;

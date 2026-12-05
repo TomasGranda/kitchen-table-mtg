@@ -67,7 +67,9 @@ and other permanents, a library pile and a graveyard showing its top card. Life
 is shown on a d20, the mana pool as pips beside it. The hand of the player who
 must act fans out face up at the bottom edge, labelled when it isn't yours,
 showing about two thirds of each card (name, cost, art and type line).
-Pointing at a hand card (or focusing it) lifts it a little and shows it up
+Pointing at a hand card (or focusing it) lifts it a little (only on a real
+pointer move, so a hand that re-fans under a still pointer lifts nothing a
+second click could play) and shows it up
 close over itself: about 250px wide, where its printed text is readable, with
 its bottom at the window's edge and never taller than 60% of the window. That
 close-up ignores clicks, so the cards next to it stay clickable through it
@@ -78,7 +80,7 @@ and spread so every card can be read at once. Every other hand stays face
 down at the edge of its mat. The page never scrolls: the root hides its
 overflow and the body, exactly as tall as the window, clips its own content.
 The Fan Content notice in the bottom-right corner sits above the hand, on its
-own dark backing. Card faces are the Scryfall `normal` images already in the corpus; a
+own dark backing, at 10px (its links 11px) and above 4.5:1 contrast. Card faces are the Scryfall `normal` images already in the corpus; a
 failed image falls back to a typed face. Pointing at any other card (on the
 table, a pile, the command zone or the zone viewer) shows a large preview
 beside it, placed where it covers the least of the "Since your last move"
@@ -277,6 +279,11 @@ used. When it leaves the person's own main phase because nothing is left to
 play, it says so once per turn (`Nothing left to play: your turn moves on.
 Undo to go back to your main phase.`) and that pass is an undo point
 (`Undo: Auto-pass (end of turn)`), so one click brings the main phase back.
+That note, and every note on why a click did nothing, is a brass-edged line
+under the prompt, where the person is already looking; it stays until their
+next click or key, or until a later turn gives them a decision of their own.
+Toasts (a computer's moves, a resolved spell, a player who lost) appear below
+the toolbar, not over it.
 
 **Since your last move.** When a computer seat starts acting, the page keeps
 the table as the person left it and collects the computer's moves. As soon as
@@ -304,7 +311,20 @@ acting. It goes away when the person acts, or with its `×`.
 Each stop on another player's turn names what makes it worth stopping:
 `Opponent is attacking: you can respond before blockers are declared, or
 continue. You can play: Laughing Mad, Abrade.` Combat stops only when there
-are attackers (`declares 0 attackers` is no reason to stop).
+are attackers (`declares 0 attackers` is no reason to stop). Under such a stop,
+up to three `Don't stop for …` chips (`Don't stop for Auntie Blyte's ability`)
+tell auto-pass to ignore that play on other players' turns for the rest of the
+game (a new game, with a new seed, starts with none); it can still be played
+at any stop.
+
+Combat declarations say what is at stake, from the table only (power on the
+battlefield, not predicted damage): `Opponent attacks you with 2 creatures (6
+power). You: choose blockers, or take the damage.`, and before attacking `You:
+choose attackers, or skip combat. The other side has 2 creatures (5 power) to
+swing back; you have 37 life.` (all of their creatures, since they untap on
+their turn). The end of a game says how and when: `Opponent went to 0 life.
+You won, after 13 turns.` (the turn count is the table's, both players'
+turns); the losing mat shows a `Lost` tag on its top edge, clear of its cards.
 
 `End turn` still goes through every remaining step (500.1: "Each of these
 phases takes place every turn, even if nothing happens during the phase";
