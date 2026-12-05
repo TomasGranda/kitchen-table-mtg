@@ -257,6 +257,27 @@ $('stops').addEventListener('click', () => {
   }
 });
 
+// Remembered answers, this game: "Always No for Mana Vault", "Always Yes for
+// Angelheart Vial". A yes/no a card asks every turn is answered by itself
+// from then on (a "may pay" Yes that can't be paid is answered No). Keyed by
+// seat, the asking card's name and the question; a new seed starts empty.
+let rememberedAnswers = { seed: null, answers: new Map() };
+function answersBook() {
+  const seed = state?.setup?.seed ?? null;
+  if (rememberedAnswers.seed !== seed) rememberedAnswers = { seed, answers: new Map() };
+  return rememberedAnswers.answers;
+}
+const answerKey = (action) => `${action.player}|${action.source}|${action.prompt}`;
+
+/** The yes/no answer to send by itself for the question on screen, or null. */
+function rememberedAnswer() {
+  const ask = (state?.legalActions ?? []).find((action) => action.type === 'answerChoice' && action.kind === 'yesNo');
+  if (!ask) return null;
+  const value = answersBook().get(answerKey(ask));
+  if (value == null) return null;
+  return { ...ask, value: value && !ask.cantPay };
+}
+
 /** Whether the person to act should get to decide here (see above). */
 function autoPassStops(view) {
   const me = (view.legalActions ?? []).find((action) => action.type === 'pass')?.player;
@@ -310,6 +331,14 @@ function playsNote() {
 
 /** The pass to make for the person to act now, or null when they decide. */
 function autoPassAction() {
+  // A question the person said to always answer the same way (any setting of
+  // auto-pass). In hot-seat only for the person who has the screen; this must
+  // not call handView, which itself asks autoPassAction (no recursion).
+  const screenHolder = !hotSeat() || handOwner() === shownHand.seat;
+  if (state && !aiActor && !state.game.result && !autoPassHeld && screenHolder) {
+    const remembered = rememberedAnswer();
+    if (remembered) return remembered;
+  }
   if (!autoPassOn || autoPassHeld || !state || aiActor || pending || state.game.result) return null;
   // Never pass without knowing: a server older than auto-pass sends no `canAct`.
   if (typeof state.canAct !== 'boolean') return null;
@@ -347,6 +376,19 @@ function leavingOwnMain(view, pass) {
     && (game.step === 'main1' || game.step === 'main2') && !endingMyTurn(view, pass.player);
 }
 
+/**
+ * Cards `player` may play from exile this turn (Jeska's Will, impulse draw)
+ * that are still in exile: leaving the main phase loses them, so the beat is
+ * longer and names them.
+ */
+function exiledToPlay(player) {
+  return Object.entries(state.game.playFromExile ?? {})
+    .filter(([id, permit]) => permit.player === player && objectById(Number(id))?.zone === 'exile')
+    .map(([id]) => objectById(Number(id))?.name)
+    .filter(Boolean);
+}
+const AUTO_PASS_EXILE_BEAT_MS = 4000;
+
 /** `Stay`: keep this main phase; auto-pass waits until the person acts. */
 function stayInPhase() {
   window.clearTimeout(autoPassTimer);
@@ -364,6 +406,10 @@ function scheduleAutoPass() {
   if (!next) return;
   autoPassQueued = true;
   autoPassBeat = leavingOwnMain(state, next);
+  // Exiled cards still playable this turn: a longer beat that names them.
+  const exiled = autoPassBeat ? exiledToPlay(next.player) : [];
+  if (exiled.length) showHint(`In exile, playable this turn but not right now (mana, or a land already played): ${exiled.join(', ')}. Stay to keep the phase.`);
+  const delay = exiled.length ? AUTO_PASS_EXILE_BEAT_MS : autoPassBeat ? AUTO_PASS_BEAT_MS : AUTO_PASS_MS;
   if (autoPassBeat && state) renderControls();
   autoPassTimer = window.setTimeout(async () => {
     autoPassQueued = false;
@@ -388,6 +434,8 @@ function scheduleAutoPass() {
     }
     busy = true;
     aiShowedMove = false;
+    // A remembered answer replaces the question's own selection.
+    if (pass.type === 'answerChoice') pending = null;
     try {
       const result = await api('/api/action', leavingMain
         ? { action: pass, checkpoint: true, label: `Auto-pass (${game.step === 'main2' ? 'end of turn' : 'leave main phase'})` }
@@ -399,7 +447,7 @@ function scheduleAutoPass() {
       busy = false;
       if (state) renderControls();
     }
-  }, autoPassBeat ? AUTO_PASS_BEAT_MS : AUTO_PASS_MS);
+  }, delay);
 }
 
 function renderAutoPass() {
@@ -3034,9 +3082,10 @@ function promptText() {
         : `${who}: click creatures to attack with, or drag them onto ${nameOf(action.defenders?.[0])}.`) + swingBackNote(action.player);
     }
     if (action.type === 'declareBlockers') {
-      return pending.selectedBlocker == null
+      const ask = pending.selectedBlocker == null
         ? `${who}: drag a creature onto the attacker it blocks, or click one and then the attacker.`
         : `Now click the attacker that ${objectById(pending.selectedBlocker)?.name} blocks.`;
+      return `${ask}${blockTally(action.player)}`;
     }
     if (action.type === 'assignDamage') return `${who}: order the blockers that take damage first.`;
     if (action.type === 'bottomCards') {
@@ -3168,6 +3217,25 @@ function combatGateText() {
 }
 
 /**
+ * While blockers are chosen: what still gets through and where it leaves the
+ * defender ("Unblocked: 11 damage, you'd be at 3."), from the attackers'
+ * power, red when it reaches their life.
+ */
+function blockTally(player) {
+  const game = state.game;
+  const targets = game.combat?.attackTargets ?? {};
+  const atMe = (game.combat?.attackers ?? []).filter((id) => targets[id] == null || targets[id] === player
+    || objectById(targets[id])?.controller === player);
+  const blocked = new Set(Object.entries(pending?.blocks ?? {}).filter(([, ids]) => ids.length).map(([id]) => Number(id)));
+  const through = atMe.filter((id) => !blocked.has(id)).reduce((sum, id) => sum + powerOfObject(objectById(id)), 0);
+  const life = state.life?.[player];
+  if (life == null) return '';
+  if (through >= life) promptDanger = true;
+  const who = nameOf(player);
+  return ` Unblocked: ${through} damage, ${who === 'You' ? "you'd be" : `${who} would be`} at ${life - through}.`;
+}
+
+/**
  * Before attacking: what the other side could swing back with on its turn
  * (all of its creatures untap then), against the attacker's life.
  */
@@ -3178,7 +3246,10 @@ function swingBackNote(player) {
   const life = state.life?.[player];
   if (!others.length || life == null) return '';
   const who = nameOf(player);
-  return ` The other side has ${creatures(others.length)} (${power} power) to swing back; ${who === 'You' ? 'you have' : `${who} has`} ${life} life.`;
+  // As much as the attacker's life: say so, in red, before they tap their blockers to attack.
+  const lethal = power >= life;
+  if (lethal) promptDanger = true;
+  return ` The other side has ${creatures(others.length)} (${power} power) to swing back; ${who === 'You' ? 'you have' : `${who} has`} ${life} life${lethal ? ': that is lethal if nothing blocks' : ''}.`;
 }
 
 /**
@@ -3262,6 +3333,23 @@ function renderPrompt() {
       }
       els.prompt.append(row);
     }
+  }
+  // A yes/no that a card asks: answer it the same way for the rest of the game.
+  if (pending?.action.type === 'answerChoice' && pending.action.kind === 'yesNo' && pending.action.source) {
+    const ask = pending.action;
+    const short = String(ask.source).split(/[,:]/)[0];
+    const row = el('div', 'prompt-row');
+    for (const value of ask.cantPay ? [false] : [true, false]) {
+      const chip = el('button', 'chip quiet', `Always ${value ? 'Yes' : 'No'} for ${short}`);
+      chip.type = 'button';
+      chip.title = `For the rest of this game, ${short}'s "${ask.prompt}" is answered ${value ? 'Yes (No when it can\'t be paid)' : 'No'} by itself.`;
+      chip.addEventListener('click', () => {
+        answersBook().set(answerKey(ask), value);
+        sendAnswer(value);
+      });
+      row.append(chip);
+    }
+    els.prompt.append(row);
   }
   if (pending) {
     const { action } = pending;
@@ -3428,6 +3516,8 @@ function controlsModel() {
     if (action.type === 'bottomCards') return [control(label, submitPending, 'primary', !pendingComplete())];
     if (action.type === 'answerChoice') {
       if (action.kind === 'yesNo') {
+        // Can't be paid even by tapping everything: No is the only real answer.
+        if (action.cantPay) return [control('No (not enough mana to pay)', () => sendAnswer(false), 'primary')];
         return [control('Yes', () => sendAnswer(true), 'primary'), control('No', () => sendAnswer(false))];
       }
       return [control('Confirm', submitPending, 'primary', !pendingComplete())];

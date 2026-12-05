@@ -425,6 +425,15 @@ tell auto-pass to ignore that play on other players' turns for the rest of the
 game (a new game, with a new seed, starts with none); it can still be played
 at any stop.
 
+A yes/no a card asks (`Mana Vault: "you may pay {4}"`, Angelheart Vial)
+offers `Always Yes for …` / `Always No for …` chips: for the rest of the game
+that card's question is answered by itself (a remembered Yes becomes No when
+it can't be paid). A "you may pay" that can't be paid even by tapping every
+untapped source (the session view marks it `cantPay`, trying the same taps as
+auto-pay) offers only `No (not enough mana to pay)`, instead of a Yes that
+would fail. When leaving one's main phase loses cards still playable from
+exile this turn (Jeska's Will), the beat lasts 4 seconds and names them.
+
 `Stops: all` / `Stops: when it matters` (toolbar, remembered) chooses how
 often auto-pass stops on other players' turns. With `when it matters` it
 stops only when the person is attacked, or when someone else's spell or
@@ -438,7 +447,11 @@ power) against your 20 life. You: choose blockers, or take the damage.` When
 the power reaches the life total it adds `: unblocked, that is lethal`, and
 when an attacking commander would reach 21 commander damage (903.10a) it says
 so (`Unblocked, Rorix Bladewing reaches 21 commander damage (15 so far):
-lethal.`); either way the sentence turns red. With
+lethal.`); either way the sentence turns red. While blockers are chosen the
+prompt keeps a live tally (`Unblocked: 3 damage, you'd be at 2.`, red while
+it is lethal), and before attacking the swing-back note turns red too when the
+other side's power reaches the attacker's life (`…; you have 14 life: that is
+lethal if nothing blocks.`). With
 nothing to choose, why: `Your only creature is tapped.`, `You have no
 creatures to block with.` or `You have no creature that can block these
 attackers.` Before attacking: `You: choose attackers, or skip combat. The

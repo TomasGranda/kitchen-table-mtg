@@ -3539,6 +3539,33 @@ check('auto-pay: a land with a painless {C} and a painful colored ability is tap
   assert.deepEqual(taps.map((entry) => entry.manaColor), ['R']);
 });
 
+check('session view: a "you may pay {4}" that can\'t be paid even by tapping is marked cantPay (Mana Vault)', () => {
+  const toUpkeepQuestion = (start) => {
+    let game = start;
+    for (let index = 0; index < 80 && !legalActions(game).some((entry) => entry.type === 'answerChoice' && entry.player === 'you'); index += 1) {
+      const gate = legalActions(game).find((entry) => ['declareAttackers', 'declareBlockers'].includes(entry.type));
+      game = gate ? act(game, emptyCombatChoice(gate)) : passOnce(game);
+    }
+    return game;
+  };
+  const question = (game) => sessionViewOf(game).legalActions.find((entry) => entry.type === 'answerChoice' && entry.kind === 'yesNo');
+  // The upkeep trigger comes before main 1, so the table is set up by hand.
+  const table = (mountains) => {
+    const game = createGame({ catalog, decks: { you: [{ name: 'Mana Vault', count: 1 }, { name: 'Mountain', count: 24 }], opponent: [{ name: 'Mountain', count: 25 }] } });
+    for (const object of game.objects) if (object.zone === 'hand') object.zone = 'library';
+    game.objects.find((entry) => entry.name === 'Mana Vault' && entry.controller === 'you').zone = 'battlefield';
+    game.objects.filter((entry) => entry.name === 'Mountain' && entry.controller === 'you').slice(0, mountains).forEach((entry) => { entry.zone = 'battlefield'; });
+    return game;
+  };
+  // Mana Vault alone makes {C}{C}{C}: three, not four.
+  const poor = toUpkeepQuestion(table(0));
+  assert.match(question(poor)?.prompt ?? '', /pay \{4\}/);
+  assert.equal(question(poor).cantPay, true);
+  // With four Mountains as well it can be paid.
+  const rich = toUpkeepQuestion(table(4));
+  assert.equal(question(rich).cantPay, false);
+});
+
 check('logSeq counts every log message, also after the log keeps only its last 300', () => {
   let game = batchGame({});
   const start = game.game.logSeq;

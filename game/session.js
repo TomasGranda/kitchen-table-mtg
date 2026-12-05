@@ -201,7 +201,30 @@ export function sessionView(session) {
   view.canAct = human
     ? view.payable.length > 0 || view.legalActions.some((action) => action.player === actor && !action.mana && action.type !== 'pass')
     : false;
+  // "You may pay {4}" that can't be paid even by tapping every untapped
+  // source: the page offers only No, and says why (Yes would just fail).
+  if (human) {
+    for (const action of view.legalActions) {
+      if (action.type !== 'answerChoice' || action.kind !== 'yesNo') continue;
+      if (!session.state.game.pendingChoice?.request?.payment) continue;
+      action.cantPay = !paymentAffordable(session.state, action);
+    }
+  }
   // No game played yet in this session: the page shows its welcome.
   view.welcome = !session.started;
   return view;
+}
+
+/** Whether "yes" to a "you may pay" question can be paid, from the pool or by tapping. */
+function paymentAffordable(state, action) {
+  const yes = { ...action, value: true };
+  if (!applyAction(state, yes).error) return true;
+  // The same taps actInSession would make, then the answer.
+  let paid = state;
+  for (const tap of autoPayTaps(state, action.player, yes) ?? []) {
+    const step = applyAction(paid, tap);
+    if (step.error) return false;
+    paid = step.state;
+  }
+  return paid !== state && !applyAction(paid, yes).error;
 }
