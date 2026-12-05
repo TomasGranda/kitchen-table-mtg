@@ -2314,24 +2314,25 @@ function ensureMats() {
 }
 
 /**
- * Identical noncreature tokens (Treasures, Food, Clues) share one card with a
- * count, so fourteen Treasures don't crowd a row. Only tokens with nothing on
- * them and the same tapped state stack; a creature token stays its own card,
- * since each one attacks and blocks on its own. Using the stack uses its first
- * token (they're interchangeable).
+ * Identical noncreature tokens (Treasures, Food, Clues) and identical lands
+ * (seven Mountains) share one card with a count, so a row holds a few
+ * readable cards instead of many thumbnails. Only objects with nothing on
+ * them and the same tapped state stack; a creature (token or land) stays its
+ * own card, since each one attacks and blocks on its own. Using the stack
+ * uses its first object (they're interchangeable).
  */
 function stackTokens(list) {
   const out = [];
   const groups = new Map();
   for (const object of list) {
-    const plain = object.isToken && !isCreature(object)
+    const plain = (object.isToken || isLand(object)) && !isCreature(object)
       && !Object.values(object.counters ?? {}).some(Boolean) && !object.damage
       && object.attachedTo == null && !(state.objects ?? []).some((other) => other.attachedTo === object.id);
     if (!plain) {
       out.push({ object, count: 1 });
       continue;
     }
-    const key = `${object.name}|${object.status?.tapped ? 'tapped' : 'untapped'}`;
+    const key = `${object.name}|${object.isToken ? 'token' : 'card'}|${object.status?.tapped ? 'tapped' : 'untapped'}`;
     const group = groups.get(key);
     if (group) {
       group.count += 1;
@@ -2386,7 +2387,7 @@ function renderMat(player) {
     if (count > 1) {
       node.classList.add('stacked');
       node.append(el('span', 'stack-count', `×${count}`));
-      node.setAttribute('aria-label', `${node.getAttribute('aria-label') ?? object.name}, ${count} identical tokens`);
+      node.setAttribute('aria-label', `${node.getAttribute('aria-label') ?? object.name}, ${count} identical ${object.isToken ? 'tokens' : 'cards'}`);
     }
     return node;
   });
@@ -2399,17 +2400,49 @@ function renderMat(player) {
   const filled = [lands, main, support].filter((row) => row.childElementCount).length;
   field.style.setProperty('--filled', String(Math.max(1, filled)));
   field.style.setProperty('--empty', String(3 - filled));
-  // Creatures are what the game is fought over: their row gets the largest
-  // share of the height, lands the smallest.
-  const weights = new Map([[main, 1.5], [support, 1], [lands, 0.8]]);
-  let weightSum = 0;
-  for (const [row, list] of [[lands, stacked.lands], [main, stacked.main], [support, stacked.support]]) {
-    const width = list.reduce((sum, { object }) => sum + (object.status?.tapped ? 1.4 : 1), 0);
-    row.style.setProperty('--row-n', String(Math.max(1, width)));
-    row.style.setProperty('--w', String(weights.get(row)));
-    if (row.childElementCount) weightSum += weights.get(row);
+  // Height for each row with cards. A row of many cards is limited by the
+  // field's width, so it gets only the height its cards can use; what it
+  // leaves goes to the others by weight (creatures, what the game is fought
+  // over, 1.5; enchantments, artifacts and lands 1, lands being stacked by
+  // name). Before the field has a size (first render), the weights alone decide.
+  const weights = new Map([[main, 1.5], [support, 1], [lands, 1]]);
+  const entries = [[lands, stacked.lands], [main, stacked.main], [support, stacked.support]].map(([row, list]) => {
+    const across = Math.max(1, list.reduce((sum, { object }) => sum + (object.status?.tapped ? 1.4 : 1), 0));
+    row.style.setProperty('--row-n', String(across));
+    return { row, across, filled: list.length > 0 };
+  });
+  const H = field.clientHeight;
+  const W = field.clientWidth;
+  const filledRows = entries.filter((entry) => entry.filled);
+  // Same terms as the CSS --card-w formula (styles.css .row).
+  const avail = H - 8 - (3 - filled) * 30 - filled * 8;
+  if (H && W && avail > 0 && filledRows.length) {
+    const share = new Map();
+    let rest = avail;
+    let open = [...filledRows];
+    for (let round = 0; round < 3 && open.length; round += 1) {
+      const total = open.reduce((sum, entry) => sum + weights.get(entry.row), 0);
+      const capped = open.filter((entry) => ((W - 12) / entry.across - 6) * 1.397 < (rest * weights.get(entry.row)) / total);
+      if (!capped.length) break;
+      for (const entry of capped) {
+        const need = Math.max(0, ((W - 12) / entry.across - 6) * 1.397);
+        share.set(entry.row, need);
+        rest -= need;
+      }
+      open = open.filter((entry) => !capped.includes(entry));
+    }
+    const total = open.reduce((sum, entry) => sum + weights.get(entry.row), 0) || 1;
+    for (const entry of open) share.set(entry.row, (Math.max(0, rest) * weights.get(entry.row)) / total);
+    for (const { row } of entries) row.style.setProperty('--w', String(share.get(row) ?? 1));
+    field.style.setProperty('--wsum', String(avail));
+  } else {
+    let weightSum = 0;
+    for (const { row, filled: has } of entries) {
+      row.style.setProperty('--w', String(weights.get(row)));
+      if (has) weightSum += weights.get(row);
+    }
+    field.style.setProperty('--wsum', String(weightSum || 1));
   }
-  field.style.setProperty('--wsum', String(weightSum || 1));
 
   const backs = mat.querySelector('.backs');
   const hand = objectsIn('hand', player);
@@ -2675,6 +2708,11 @@ function renderHand() {
   const owner = view.show ?? view.covered;
   const cards = objectsIn('hand', owner);
   els.handLabel.className = `hand-label seat-${owner}`;
+  // The hand band glows in its owner's dye, so a hand at the bottom of the
+  // table reads as the top seat's when that seat is acting.
+  const area = els.hand.parentElement;
+  for (const name of [...area.classList]) if (name.startsWith('seat-')) area.classList.remove(name);
+  area.classList.add(`seat-${owner}`);
   if (view.covered) {
     const seat = view.covered;
     const who = nameOf(seat);

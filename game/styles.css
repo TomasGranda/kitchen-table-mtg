@@ -379,13 +379,30 @@ button { font: inherit; color: inherit; }
   z-index: 5;
   pointer-events: none;
 }
+/* A soft glow of the owner's dye under the fan (set by app.js as seat-*). */
+.hand-area::before {
+  content: '';
+  position: absolute;
+  inset: 18% 12% -40%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--seat-ink, transparent) 22%, transparent), transparent);
+  pointer-events: none;
+}
+/* "Beto's hand": on its own backing, above the cards, so it can't be covered. */
 .hand-label {
   position: absolute;
-  top: -20px;
-  font-size: 12px;
+  top: -26px;
+  z-index: 70;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--seat-ink, var(--paper-dim));
+  background: rgb(20 15 10 / 0.9);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--seat-ink, var(--paper-dim)) 45%, transparent);
 }
+.hand-label:empty { display: none; }
 .hand { display: flex; justify-content: center; align-items: flex-start; }
 .hand > * { pointer-events: auto; }
 .hand .card {
@@ -667,7 +684,7 @@ body.drag-play.drop-ok .drag-ghost img { box-shadow: 0 0 0 3px var(--brass), 0 2
 @keyframes float-up { from { opacity: 1; transform: translateY(6px); } to { opacity: 0; transform: translateY(-26px); } }
 .seat-name { font-weight: 700; font-size: 14px; color: var(--seat-ink); }
 .seat-tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
-.tag { font-size: 10px; padding: 1px 7px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.25); color: var(--paper-dim); }
+.tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.25); color: var(--paper-dim); }
 .tag.priority { border-color: var(--brass); color: var(--brass); }
 .tag.attacked { border-color: #f08a4b; color: #ffcfae; }
 .tag.out { border-color: var(--bad); color: var(--bad); }
@@ -744,7 +761,8 @@ button.zone:hover { border-color: var(--brass); }
 @media (prefers-reduced-motion: reduce) {
   .zone.playable { animation: none; }
 }
-.zone-label { font-size: 10px; color: var(--ink); }
+/* Readable on every dye: 11px at about 5.5:1 (--ink, at 42%, measured 3.0:1). */
+.zone-label { font-size: 11px; color: rgb(236 228 206 / 0.74); }
 /* Capped so a large battlefield card size doesn't overflow the zones column. */
 .pile { position: relative; display: grid; place-items: center; width: calc(min(var(--card-w), 124px) * 0.52); aspect-ratio: 63 / 88; }
 .pile .pile-card { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 5px; box-shadow: 2px 2px 0 #120d09, 4px 4px 0 #0c0806; }
@@ -796,7 +814,7 @@ button.zone:hover { border-color: var(--brass); }
   color: #1b150e;
   background: var(--brass);
 }
-.zone-empty { font-size: 10px; color: var(--ink); padding: 6px 2px; }
+.zone-empty { font-size: 11px; color: rgb(236 228 206 / 0.7); padding: 6px 2px; }
 /* A commander anywhere on the table wears a small crown. */
 .card .cmdr-mark {
   position: absolute;
@@ -819,9 +837,10 @@ button.zone:hover { border-color: var(--brass); }
 
 /* Phases left, commands in the middle, combat summary right. The right edge
    stays free because the spotlight floats over it while a card is in use. */
+/* The phase track keeps its one line (its column is never narrower than it). */
 .centerline {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
   grid-template-areas: "phases command middle";
   align-items: center;
   gap: 12px;
@@ -833,20 +852,21 @@ button.zone:hover { border-color: var(--brass); }
 .middle { grid-area: middle; }
 .table.seats-4 .phases { flex-wrap: nowrap; }
 .table.seats-4 .phase { padding: 4px 7px; font-size: 11px; }
-.phases { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
+.phases { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; flex-wrap: nowrap; }
 .phase {
   display: grid;
   white-space: nowrap;
   padding: 5px 9px;
   border-radius: 8px;
-  color: rgb(239 232 216 / 0.45);
+  /* Steps still to come: dimmer than the done ones, still above 4.5:1. */
+  color: rgb(239 232 216 / 0.62);
   font-size: 12px;
   font-weight: 600;
   transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out);
 }
 .phase.done { color: rgb(239 232 216 / 0.7); }
 .phase.current { background: var(--brass); color: #1b150e; box-shadow: 0 3px 10px rgb(0 0 0 / 0.4); }
-.phase-step { font-size: 10px; font-weight: 500; }
+.phase-step { font-size: 11px; font-weight: 500; }
 
 .middle { display: grid; gap: 6px; justify-items: center; min-width: 0; }
 /* ------------------------------------------------------------ spotlight

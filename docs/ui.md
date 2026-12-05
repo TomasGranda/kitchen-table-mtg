@@ -155,20 +155,30 @@ artifact and enchantment creatures, plus planeswalkers and battles) face the
 centre of the table; enchantments then artifacts share the middle row; lands sit
 at the far edge. They can't be rearranged by hand. Each mat's field is a CSS
 size container. An empty row shrinks to a thin strip with its printed name,
-and the rows holding cards share the rest of the mat's height by weight
-(creatures 1.5, enchantments and artifacts 1, lands 0.8), so the cards being
-fought over are the largest; each row also
+and the rows holding cards share the rest of the mat's height: a row of many
+cards, limited by the mat's width, gets only the height its cards can use,
+and what it leaves goes to the others by weight (creatures 1.5, enchantments
+and artifacts 1, lands 1), so the cards being fought over are the largest;
+each row also
 fits its cards across (a tapped card counts as about 1.4 widths), so it stays
 on one line. Cards take the largest size that fits, up to a table-wide
 maximum. With two seats, each player's face-down hand overlays the mat's
 outer edge instead of taking height from it (the bottom one sits at the
 left, clear of the acting player's fan).
 
-Identical noncreature tokens (Treasures, Food, Clues) with nothing on them
-(no counters, damage or attachments) and the same tapped state share one card
-with a brass `×N` count, so fourteen Treasures take one slot. Using the stack
-uses one of its tokens. Creature tokens are never stacked, since each one
-attacks and blocks on its own. On a Commander mat that also has an exile pile,
+Identical noncreature tokens (Treasures, Food, Clues) and identical lands
+(nine Mountains) with nothing on them (no counters, damage or attachments)
+and the same tapped state share one card with a brass `×N` count, so fourteen
+Treasures or nine Mountains take one slot and the lands row stays readable.
+Using the stack uses one of its objects. Creatures (tokens or creature lands)
+are never stacked, since each one attacks and blocks on its own.
+
+The hand band glows softly in its owner's dye, and `Beto's hand` sits on its
+own backing above the cards, so in hot-seat a hand at the bottom of the table
+reads as the top seat's when that seat acts. Zone labels (`Library`,
+`Graveyard`), seat tags (`Active`, `Priority`) and step names are 11px at
+4.5:1 or more on every dye, and the phase track keeps to one line (its column
+is never narrower than the track). On a Commander mat that also has an exile pile,
 the command zone and exile share the second row of the zones column, so the
 column stays within the mat.
 
