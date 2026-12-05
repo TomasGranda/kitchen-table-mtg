@@ -99,7 +99,11 @@ function el(tag, className = '', text = '') {
   return node;
 }
 
-const nameOf = (player) => PLAYER_NAME[player] ?? player;
+// Names people give their seats in "New game…" (hot-seat), kept on this
+// device; a computer seat keeps its seat name.
+const SEAT_NAMES_KEY = 'kitchen-table-seat-names';
+let seatNames = (() => { try { return JSON.parse(localStorage.getItem(SEAT_NAMES_KEY)) ?? {}; } catch { return {}; } })();
+const nameOf = (player) => (!isAI(player) && String(seatNames[player] ?? '').trim()) || (PLAYER_NAME[player] ?? player);
 const players = () => state?.game?.players ?? ['you', 'opponent'];
 const isOut = (player) => (state?.game?.eliminated ?? []).includes(player);
 const positionOf = (player) => (POSITIONS[players().length] ?? POSITIONS[2])[player] ?? 'top';
@@ -2564,11 +2568,54 @@ function renderZones(element, player) {
  * hand: cards playable from the graveyard or exile are played from there
  * (the pile is marked; clicking it opens the zone viewer).
  */
+// Hot-seat: whose hand was last shown on this screen. When another person
+// must act, their hand stays hidden until they say they have the screen, so
+// the player before them doesn't see it. A new game (a new seed) starts with
+// the first person's hand shown.
+// Kept for the tab's session, so a reload doesn't show the hand of whoever
+// must act to whoever happens to be at the screen.
+const SHOWN_HAND_KEY = 'kitchen-table-shown-hand';
+let shownHand = (() => { try { return JSON.parse(sessionStorage.getItem(SHOWN_HAND_KEY)) ?? { seed: undefined, seat: null }; } catch { return { seed: undefined, seat: null }; } })();
+function setShownHand(seat) {
+  shownHand = { ...shownHand, seat };
+  try { sessionStorage.setItem(SHOWN_HAND_KEY, JSON.stringify(shownHand)); } catch { /* storage blocked */ }
+}
+
+/** Whether the hand at the bottom must stay covered until its owner takes the screen. */
+function handCovered(owner) {
+  const seed = state?.setup?.seed ?? null;
+  if (shownHand.seed !== seed) shownHand = { seed, seat: null };
+  const humans = players().filter((player) => !isAI(player) && !isOut(player));
+  if (humans.length < 2 || !humans.includes(owner) || state.game.result) return false;
+  if (shownHand.seat == null) setShownHand(owner);
+  return shownHand.seat !== owner;
+}
+
 function renderHand() {
   const owner = handOwner();
   const cards = objectsIn('hand', owner);
-  els.handLabel.textContent = owner === 'you' ? '' : `${nameOf(owner)}'s hand`;
   els.handLabel.className = `hand-label seat-${owner}`;
+  if (handCovered(owner)) {
+    const who = nameOf(owner);
+    els.handLabel.textContent = '';
+    els.hand.classList.remove('reveal');
+    hidePreview();
+    const panel = el('div', `handoff seat-${owner}`);
+    panel.append(
+      el('strong', '', `${who} to act`),
+      el('span', '', `Pass the screen to ${who === 'You' ? 'the player in the You seat' : who}. The hand stays hidden until then.`),
+    );
+    const show = el('button', 'control primary', `Show ${who === 'You' ? 'my' : `${who}'s`} hand`);
+    show.type = 'button';
+    show.addEventListener('click', () => {
+      setShownHand(owner);
+      render();
+    });
+    panel.append(show);
+    els.hand.replaceChildren(panel);
+    return;
+  }
+  els.handLabel.textContent = owner === 'you' ? '' : `${nameOf(owner)}'s hand`;
   // Deciding on the opening hand: show every card whole.
   const opening = (state.legalActions ?? []).some((action) => ['keepHand', 'bottomCards'].includes(action.type));
   els.hand.classList.toggle('reveal', opening);
@@ -2719,6 +2766,7 @@ function promptText() {
     return `${who} ${why}. ${nameOf(winner)} won, ${turns}.`;
   }
   if (aiActor) return `${nameOf(aiActor)} (AI) is playing…`;
+  if (handCovered(handOwner())) return `${nameOf(handOwner())} to act: pass the screen, then show the hand.`;
   if (pending) {
     const { action } = pending;
     const who = nameOf(action.player);
@@ -3075,6 +3123,8 @@ function controlsModel() {
   }
   // The computer plays its own seat: nothing to click until a person must act.
   if (aiActor) return [];
+  // Hot-seat: the next person hasn't taken the screen yet (the hand panel's button reveals it).
+  if (handCovered(handOwner())) return [];
   // Auto-pass is about to pass: the buttons would be gone before they could be used.
   if (autoPassAction()) return [];
   if (pending) {
@@ -3205,6 +3255,7 @@ const ng = {
   open: $('new-game-open'),
   seedInfo: $('seed-info'),
   start: $('ng-start'),
+  warn: $('ng-warn'),
 };
 let samples = null;
 /** seat -> { sample } | { text }; kept between openings of the dialog. */
@@ -3319,10 +3370,26 @@ function switchFormat(life, focusSeat = null) {
 }
 
 function seatRow(seat) {
-  const choice = deckChoices[seat] ?? { sample: 'red-burn' };
+  // A seat without a choice yet gets this format's default sample, so a new
+  // seat at 40 life doesn't bring a 60-card deck.
+  const choice = deckChoices[seat] ?? { sample: formValue('life') === '40' ? COMMANDER_DEFAULT : CONSTRUCTED_DEFAULT };
   const row = el('div', `ng-seat seat-${seat}`);
   const head = el('div', 'ng-seat-head');
-  head.append(el('span', 'ng-seat-name', nameOf(seat)));
+  if (aiSeats.has(seat)) head.append(el('span', 'ng-seat-name', PLAYER_NAME[seat]));
+  else {
+    // A person's seat can carry their name (hot-seat: "Ana to act").
+    const name = el('input', 'ng-seat-name ng-name');
+    name.type = 'text';
+    name.maxLength = 16;
+    name.placeholder = PLAYER_NAME[seat];
+    name.value = seatNames[seat] ?? '';
+    name.setAttribute('aria-label', `Name for the ${PLAYER_NAME[seat]} seat`);
+    name.addEventListener('input', () => {
+      seatNames = { ...seatNames, [seat]: name.value };
+      try { localStorage.setItem(SEAT_NAMES_KEY, JSON.stringify(seatNames)); } catch { /* storage blocked */ }
+    });
+    head.append(name);
+  }
   // Who plays this seat: a person (hot-seat) or the computer.
   const who = el('select', 'ng-who');
   who.name = `who-${seat}`;
@@ -3336,6 +3403,8 @@ function seatRow(seat) {
   who.addEventListener('change', () => {
     if (who.value === 'ai') aiSeats.add(seat);
     else aiSeats.delete(seat);
+    // The seat's head shows a name field for a person, the seat name for the computer.
+    renderSeatRows();
   });
   head.append(who);
   const select = el('select');
@@ -3416,6 +3485,12 @@ async function openNewGame() {
   deckChoices = { ...(saved.decks ?? {}), ...(setup?.decks ?? {}) };
   // Most people play the computer: every seat but yours is a computer unless chosen otherwise.
   aiSeats = new Set(state?.ai?.length ? state.ai : (saved.ai ?? ['opponent', 'left', 'across', 'right']));
+  // Seats the current game doesn't have (switching from two players to four) start as computers too.
+  for (const seat of SEAT_ORDER[4]) if (seat !== 'you' && !players().includes(seat)) aiSeats.add(seat);
+  // Starting over while a game is being played ends it: say so before it happens.
+  const inProgress = Boolean(state?.game && !state.game.result && !state.welcome);
+  ng.warn.hidden = !inProgress;
+  ng.start.textContent = inProgress ? 'End this game and start' : 'Start game';
   ng.form.elements.players.value = String(players().length === 4 ? 4 : 2);
   ng.form.elements.life.value = String(setup?.startingLife ?? saved.startingLife ?? 20);
   ng.form.elements.seed.value = '';

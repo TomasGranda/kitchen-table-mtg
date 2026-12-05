@@ -9,6 +9,7 @@ Contents:
 
 - [Welcome (first visit)](#welcome-first-visit)
 - [New game dialog](#new-game-dialog)
+- [Hot-seat: passing the screen](#hot-seat-passing-the-screen)
 - [Layout](#layout)
 - [Playing cards, targets and combat](#playing-cards-targets-and-combat)
 - [The stack spotlight, flights and arrows](#the-stack-spotlight-flights-and-arrows)
@@ -53,6 +54,27 @@ Commander list never meets a 60-card deck by default. Each seat's deck check
 is one line (size, commander, problems to fix), with errors listed in full and
 warnings, cards that can't be cast yet and partly modelled cards folded under
 a count. `Start game` is disabled while a seat's list is empty or has errors.
+
+Seats the current game doesn't have (going from two players to four) start as
+computers, and a seat with no deck chosen yet gets the format's default sample
+(Rorix Bladewing at 40 life, Mono-Red Burn at 20). A person's seat has a name
+field (`Ana`; kept on this device; a computer seat keeps its seat name), used
+everywhere the seat is named (`Ana to act`, `Ana: choose attackers…`). With a
+game in progress the dialog says so (`A game is in progress: starting a new
+one ends it, and Undo can't bring it back.`) and its button reads `End this
+game and start`.
+
+## Hot-seat: passing the screen
+
+With two or more people at the table, the hand of the person who must act is
+not shown until they take the screen. When a different person must act (the
+next player keeping their opening hand, a blocker, a response), the hand band
+shows a panel instead (`Beto to act · Pass the screen to Beto. The hand stays
+hidden until then. · Show Beto's hand`), the prompt says `Beto to act: pass the
+screen, then show the hand.`, and there are no buttons to click for them until
+it is revealed. The page remembers, for the tab's session, whose hand was last
+shown, so neither Undo nor a reload shows a hand to the wrong person. Games
+with one person against computers never show the panel.
 
 ## Layout
 
