@@ -325,7 +325,10 @@ engine sends the printed values as `printedPower` / `printedToughness` in
 
 ## Toolbar and undo
 
-A toolbar at the top left holds `Undo`, `New game…` and the current seed.
+A toolbar at the top left holds `Undo`, `New game…`, `Auto-pass`, `Stops`, a
+`?` and the current seed. `?` opens "How this table works": six lines on what
+the brass edge means, the centre line, auto-pass, stops, undo and saved
+answers, and hot-seat (the game waits while it is open).
 Undo works per gesture: one click, one drop or one multi-step button such as
 `Continue` or `End turn` is undone at once, and the button names it (`Undo:
 Play Forest`, `Undo: Resolve Lightning Bolt`). `Ctrl+Z` does the same. The

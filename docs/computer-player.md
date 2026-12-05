@@ -5,8 +5,9 @@
 In `New game…` each seat is played by `Human` or `Computer`, in two- and
 four-player games alike (all four can be computers, to watch). The choice is
 remembered and kept by `Rematch`. A computer seat shows an `AI` tag on its mat.
-While it must act, the centre line says `Opponent (AI) is playing…` (once, in
-the prompt), nothing on the table can be played for it, and each of its moves
+While it must act, the centre line says what it is doing as it goes
+(`Opponent (AI): Cast Raging Goblin`, then `Opponent (AI): Attacks with Raging
+Goblin`; `Opponent (AI) is playing…` until its first move worth showing), nothing on the table can be played for it, and each of its moves
 appears as a toast below the toolbar
 (`Cast Lightning Bolt → Hill Giant`, `Attacks with Primordial Ooze`, `No
 blocks`, `you may pay {1}: yes`). Its hand stays face down: the bottom edge

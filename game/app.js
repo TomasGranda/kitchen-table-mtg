@@ -154,8 +154,12 @@ function handOwner() {
 function receive(next) {
   const actor = next.legalActions?.[0]?.player ?? null;
   aiActor = !next.game?.result && actor && (next.ai ?? []).includes(actor) ? actor : null;
-  // The computer starts acting: remember the table as the person left it, for the recap.
-  if (aiActor && !recapBase && state?.game && !state.game.result) recapBase = state;
+  // The computer starts acting: remember the table as the person left it, for
+  // the recap (and start its move line afresh).
+  if (aiActor && !recapBase && state?.game && !state.game.result) {
+    recapBase = state;
+    lastAIMove = null;
+  }
   if (aiActor) next.legalActions = [];
   else if (actor) {
     lastHuman = actor;
@@ -612,10 +616,14 @@ async function stepAI() {
 }
 
 /** A toast for each computer move worth seeing (not passes or mana). */
+/** The computer's latest move worth seeing, for the centre line while it plays. */
+let lastAIMove = null;
+
 function announceAIMoves(applied) {
   for (const move of applied) {
     if (move.type === 'pass' || /: Add\b|→ \{/.test(move.label ?? '')) continue;
     recapMoves.push(move);
+    lastAIMove = { player: move.player, label: move.label };
     const toast = el('div', `toast ai seat-${move.player}`);
     toast.append(el('strong', '', `${nameOf(move.player)} (AI)`), el('span', '', move.label));
     els.toasts.append(toast);
@@ -3093,7 +3101,13 @@ function promptText() {
     const who = losers.length === 1 ? nameOf(losers[0]) : 'The last player out';
     return `${who} ${why}. ${nameOf(winner)} won, ${turns}.`;
   }
-  if (aiActor) return `${nameOf(aiActor)} (AI) is playing…`;
+  // While the computer plays, its latest move, as it happens ("Opponent (AI):
+  // Cast Lightning Bolt → Ana"), not only once its turn is over.
+  if (aiActor) {
+    return lastAIMove?.player === aiActor && lastAIMove.label
+      ? `${nameOf(aiActor)} (AI): ${lastAIMove.label}`
+      : `${nameOf(aiActor)} (AI) is playing…`;
+  }
   const handoff = handView(handOwner()).covered;
   if (handoff) {
     return optionalResponse(handoff)
@@ -4055,6 +4069,9 @@ wc.sample.addEventListener('click', () => startFromWelcome(
   { you: { sample: 'red-burn' }, opponent: { sample: 'green-stompy' } }, 20,
 ));
 wc.more.addEventListener('click', () => openNewGame());
+
+// "?": how the table works, in six lines.
+$('help-open').addEventListener('click', () => $('help').showModal());
 
 // Debug tools (add any card to a hand) only with ?debug in the address. So
 // are the drawer's "All actions" and "Raw state": they show hidden

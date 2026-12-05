@@ -32,6 +32,7 @@
     <button type="button" class="tool" id="new-game-open">New game…</button>
     <button type="button" class="tool" id="auto-pass" aria-pressed="true" title="Pass priority by yourself when you have nothing to do">Auto-pass: on</button>
     <button type="button" class="tool" id="stops" aria-pressed="false">Stops: all</button>
+    <button type="button" class="tool" id="help-open" aria-haspopup="dialog" title="How this table works">?</button>
     <button type="button" class="tool debug-tool" id="debug-add-open" title="Debug only: put any card into a hand">+ Card (debug)</button>
     <span class="tool-info" id="seed-info"></span>
   </nav>
@@ -70,6 +71,22 @@
     <p class="zv-note" id="zone-view-note"></p>
     <div class="zv-cards" id="zone-view-cards"></div>
   </section>
+
+  <!-- How the table works: the few things the prompts don't say. -->
+  <dialog class="new-game help" id="help" aria-labelledby="help-title">
+    <form method="dialog">
+      <h2 id="help-title">How this table works</h2>
+      <ul class="help-list">
+        <li><strong>Brass edge</strong>: you can play it now. Click a card to play it (or drag it); mana is tapped for you.</li>
+        <li><strong>The centre line</strong> always says what the game is waiting for, and its gold button does the next thing.</li>
+        <li><strong>Auto-pass</strong> passes for you when you have nothing to do, and moves your turn on when nothing is left to play (with a moment to <em>Stay</em>).</li>
+        <li><strong>Stops</strong>: <em>when it matters</em> stops on other players' turns only if you are attacked or something targets you or your permanents; <em>all</em> stops whenever you could respond.</li>
+        <li><strong>Undo</strong> (Ctrl+Z) takes back your last gesture. Cards that ask every turn can be answered <em>Always Yes/No</em>; the Log lists those answers.</li>
+        <li><strong>Hot-seat</strong>: each person's hand stays hidden until they take the screen and click <em>Show … hand</em>.</li>
+      </ul>
+      <div class="ng-actions"><span class="ng-spacer"></span><button type="submit" class="control primary">Got it</button></div>
+    </form>
+  </dialog>
 
   <!-- Debug only: put any catalog card into a player's hand (undoable). -->
   <dialog class="new-game debug-add" id="debug-add" aria-labelledby="debug-add-title">
