@@ -2614,6 +2614,25 @@ function restoreDurations(state) {
   state.game.lostKeywords = [];
 }
 
+/**
+ * 302.6 ("summoning sickness"): a creature can't attack or use a {T}/{Q}
+ * ability "unless the creature has been under its controller's control
+ * continuously since their most recent turn began". `turnEntered` holds the
+ * turn it entered or changed control; `turnBegan` the number of each
+ * player's most recent turn. A creature that arrived during its controller's
+ * turn stays sick through the other players' turns that follow, until its
+ * controller's next turn begins. A creature its controller got before any
+ * turn of theirs began is sick too.
+ */
+function summoningSick(state, object) {
+  const entered = state.game.turnEntered?.[object.id];
+  if (entered == null) return false;
+  // A game saved before turnBegan existed: only "entered this turn" is known.
+  if (!state.game.turnBegan) return entered === state.game.turn;
+  const began = state.game.turnBegan[object.controller];
+  return began == null || entered >= began;
+}
+
 function nextTurn(state) {
   expireExilePlay(state);
   restoreDurations(state);
@@ -2621,6 +2640,7 @@ function nextTurn(state) {
   // 800.4k: "If a player who has left the game would begin a turn, that turn doesn't begin."
   state.game.active = nextLivePlayer(state, state.game.active);
   state.game.turn += 1;
+  (state.game.turnBegan ??= {})[state.game.active] = state.game.turn;
   expireGoads(state);
   for (const player of playersOf(state)) state.game.pools[player] = [];
   state.game.landPlayed = Object.fromEntries(playersOf(state).map((player) => [player, false]));
@@ -2886,8 +2906,7 @@ export function attackerCandidates(state) {
     && object.types.includes('creature')
     && !object.status.tapped
     && !hasKeyword(state, object, 'defender')
-    && (state.game.turnEntered[object.id] !== state.game.turn
-      || hasKeyword(state, object, 'haste'))
+    && (!summoningSick(state, object) || hasKeyword(state, object, 'haste'))
     && !combatIssue(state, object)
   )).map((object) => candidateInfo(state, object));
 }
@@ -4884,6 +4903,8 @@ export function createGame({
     landPlayed: Object.fromEntries(players.map((player) => [player, false])),
     pools: Object.fromEntries(players.map((player) => [player, []])),
     turnEntered: {},
+    // 302.6: each player's most recent turn (see summoningSick).
+    turnBegan: { [players[0]]: 1 },
     eot: [],
     combat: emptyCombat(),
     log: [],
@@ -5757,7 +5778,7 @@ export function legalActions(state) {
         if (!ability.equip && !abilityScript(ability) && unsafePlan(ability.plan, ability.label)) continue;
         if (ability.cost.tap && object.status.tapped) continue;
         if (ability.cost.tap && object.types.includes('creature')
-          && state.game.turnEntered[object.id] === state.game.turn && !hasKeyword(state, object, 'haste')) continue;
+          && summoningSick(state, object) && !hasKeyword(state, object, 'haste')) continue;
         if (!paymentPlan(ability.cost, pool, ability.cost.hasX ? 0 : null)) continue;
         if (restrictionProblem(state, ability, object, actor)) continue;
         const extra = extraCostChoices(state, ability.extra.parts, actor, object.id);
@@ -6496,7 +6517,7 @@ function takeAction(state, action) {
   }
   if (action.type === 'activate' && cost.tap) {
     if (object.status.tapped) return { state, error: `${object.name} is already tapped` };
-    if (object.types.includes('creature') && draft.game.turnEntered[object.id] === draft.game.turn
+    if (object.types.includes('creature') && summoningSick(draft, object)
       && !hasKeyword(draft, object, 'haste')) {
       return { state, error: `${object.name} has summoning sickness` };
     }

@@ -3324,6 +3324,21 @@ check('702.10 haste from a keyword list ("Flying, haste"): Goldnight Castigator 
   assert.ok(actionOf(game, (entry) => entry.type === 'declareAttackers').candidates.some((entry) => entry.id === castigator.id));
 });
 
+check('302.6 summoning sickness lasts until its controller\'s next turn: no {T} ability on the opponent\'s turn', () => {
+  let game = batchGame({ hand: ['Prodigal Pyromancer'] });
+  const pyromancer = named(game, 'Prodigal Pyromancer');
+  game.game.pools.you = Array(3).fill('{R}');
+  game = settle(act(game, actionOf(game, (entry) => entry.type === 'cast' && entry.objectId === pyromancer.id)));
+  assert.equal(named(game, 'Prodigal Pyromancer').zone, 'battlefield');
+  const canPing = (state) => legalActions(state).some((entry) => entry.type === 'activate' && entry.objectId === pyromancer.id && entry.player === 'you');
+  assert.ok(!canPing(game), 'not on the turn it arrived');
+  game = passUntil(game, (next) => next.game.active === 'opponent' && next.game.priority === 'you', 60);
+  assert.equal(game.game.active, 'opponent');
+  assert.ok(!canPing(game), 'still not on the opponent\'s turn that follows');
+  game = passUntil(game, (next) => next.game.active === 'you' && next.game.step === 'upkeep' && next.game.priority === 'you', 60);
+  assert.ok(canPing(game), 'from its controller\'s next turn');
+});
+
 check('708 face down: morph (Fortune Thief) and manifest dread (Dissection Tools)', () => {
   let game = batchGame({ hand: ['Fortune Thief'] });
   const thief = named(game, 'Fortune Thief');

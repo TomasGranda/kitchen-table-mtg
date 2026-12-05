@@ -2113,7 +2113,7 @@ function cardNode(object, where) {
     for (const [name, count] of Object.entries(object.counters ?? {})) {
       if (count) badges.append(badge(`${count}× ${name}`, 'counter'));
     }
-    if (isCreature(object) && state.game.turnEntered?.[object.id] === state.game.turn
+    if (isCreature(object) && summoningSick(object)
       && !(object.abilities ?? []).includes('haste') && !object.suspendHaste && !status.attacking) {
       badges.append(badge('Summoning sick', 'sick'));
     }
@@ -2165,7 +2165,14 @@ function cardNode(object, where) {
       }
       return;
     }
-    if (actions.length === 1) runAction(actions[0]);
+    // A permanent's ability that would happen at once (no target, no choice,
+    // not mana) shows its text first and needs a second click: one click on
+    // "what does this do?" must not halve both life totals. Abilities with
+    // choices open a pending selection that can be cancelled anyway.
+    const instant = actions.length === 1 && where === 'field' && !actions[0].mana
+      && ['activate', 'loyalty'].includes(actions[0].type) && !actionNeedsInput(actions[0]);
+    if (instant) openMenu(node, actions);
+    else if (actions.length === 1) runAction(actions[0]);
     else if (actions.length > 1) openMenu(node, actions);
     else if (where === 'hand' && !aiActor) showHint(whyNotPlayable(object));
   });
@@ -2180,7 +2187,7 @@ function cardNode(object, where) {
 let promptHint = null;
 function showHint(text) {
   if (!text) return;
-  promptHint = { text, at: `${state?.game.turn}:${state?.game.step}` };
+  promptHint = { text, at: `${state?.game.turn}:${state?.game.step}`, turn: state?.game.turn };
   if (state) renderPrompt();
 }
 
@@ -2205,8 +2212,13 @@ function renderPromptNote() {
   }
 }
 
-/** The hint to show now: gone once a later step gives the person a decision of their own. */
+/**
+ * The hint to show now: gone once a later step gives the person a decision
+ * of their own, or once another turn starts (a note about this turn, such as
+ * "on to combat", would be wrong during the next one).
+ */
 function currentHint() {
+  if (promptHint && promptHint.turn !== state.game.turn) promptHint = null;
   if (promptHint && promptHint.at !== `${state.game.turn}:${state.game.step}` && !aiActor && !autoPassAction()) promptHint = null;
   return promptHint?.text ?? null;
 }
@@ -2793,6 +2805,15 @@ function promptText() {
   return '';
 }
 
+/** 302.6, as the engine reads it (engine.js summoningSick): sick until its controller's next turn begins. */
+function summoningSick(object) {
+  const entered = state.game.turnEntered?.[object.id];
+  if (entered == null) return false;
+  if (!state.game.turnBegan) return entered === state.game.turn;
+  const began = state.game.turnBegan[object.controller];
+  return began == null || entered >= began;
+}
+
 const powerOfObject = (object) => Number(object?.effectivePower ?? object?.power) || 0;
 const creatures = (n) => `${n} creature${n === 1 ? '' : 's'}`;
 
@@ -3059,12 +3080,20 @@ function controlsModel() {
   if (pending) {
     const { action } = pending;
     let label = 'Confirm';
-    if (action.type === 'declareAttackers') {
-      label = pending.attackers.size ? `Attack with ${pending.attackers.size}` : 'No attack';
-    }
-    if (action.type === 'declareBlockers') {
-      const count = Object.values(pending.blocks).reduce((sum, ids) => sum + ids.length, 0);
-      label = count ? `Block with ${count}` : 'No blocks';
+    // Choosing attackers or blockers: the primary does what was chosen and
+    // waits for a choice; skipping is the quiet secondary, so a second click
+    // on the spot of "Choose attackers" can't skip combat.
+    if (action.type === 'declareAttackers' || action.type === 'declareBlockers') {
+      const count = action.type === 'declareAttackers'
+        ? pending.attackers.size
+        : Object.values(pending.blocks).reduce((sum, ids) => sum + ids.length, 0);
+      const verb = action.type === 'declareAttackers' ? 'Attack' : 'Block';
+      const forced = (action.candidates ?? []).some((candidate) => candidate.mustAttack);
+      return [
+        control(`${verb} with ${count}`, submitPending, 'primary', !count || !pendingComplete()),
+        ...(forced ? [] : [control(action.type === 'declareAttackers' ? 'No attack' : 'No blocks', () => { pending = null; sendDefault(action); })]),
+        control('Cancel', cancelPending),
+      ];
     }
     if (action.type === 'assignDamage') label = 'Deal damage';
     if (['cast', 'activate', 'payWard', 'bottomCards'].includes(action.type)) label = action.label;

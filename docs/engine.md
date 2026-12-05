@@ -10,7 +10,7 @@ state-based actions follow. How the pieces connect is in
 
 ```powershell
 node scripts/serve-game.js   # http://localhost:4174 (PORT overrides the port)
-node scripts/test-game.js    # 137 game-loop checks (about 10 s)
+node scripts/test-game.js    # 138 game-loop checks (about 10 s)
 ```
 
 The engine does not change `applyPlan`, `/api/card` or any viewer payload.
@@ -57,7 +57,14 @@ The frame currently models:
 - mana abilities (`{T}: Add {G}.`) resolving without the stack;
 - state-based actions for lethal damage, deathtouch, `life <= 0` and deck-out;
 - summoning sickness and restoration of `"until end of turn"` changes at
-  cleanup.
+  cleanup. Summoning sickness follows 302.6 ("unless the creature has been
+  under its controller's control continuously since their most recent turn
+  began"): `turnEntered` holds the turn a creature arrived or changed control,
+  `turnBegan` each player's most recent turn, and `summoningSick` compares
+  them. A creature that arrives on its controller's turn can't use a {T}
+  ability during the other players' turns that follow either; until this was
+  measured it could (only "entered this turn" was checked). Games saved
+  without `turnBegan` keep the old check.
 
 The step list is `STEPS` in `game/engine.js`.
 

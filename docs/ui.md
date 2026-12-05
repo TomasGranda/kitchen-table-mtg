@@ -134,14 +134,22 @@ dragging them from the hand onto the table. Where the card is dropped never
 chooses anything: a spell with targets then opens the normal selection, even
 when it was dropped on a creature or a player. A target with only one legal
 choice is filled in automatically, as with a click. Clicking still works: a click runs the
-card's only action, or opens a small menu when it has several. Targets, X, ward
+card's only action, or opens a small menu when it has several. A permanent's
+ability that would happen at once (not mana, no target or choice to make, such
+as Heartless Hidetsugu's `{T}: … half that player's life total`) also opens
+the menu, with its text, so it takes a second click: one click to see what a
+card does never fires it. Targets, X, ward
 payments and combat declarations open a pending selection: legal choices are
 highlighted, everything else dims, and the choice is confirmed or cancelled
 from the command area. Attackers are dragged onto the mat of the player they
 attack (or clicked, using the `Attack <player>` chips to pick the defender);
 blockers are dragged onto the attacker they block (or clicked, then the
 attacker). Attack and block drags draw an arrow; chosen creatures step toward
-the centre line. Choices offered as chips (players, modes, cards to discard)
+the centre line. While attackers or blockers are being chosen, the primary
+button is `Attack with N` / `Block with N`, disabled until one is chosen;
+`No attack` / `No blocks` is the secondary one (absent when a creature must
+attack), so a second click where `Choose attackers` was can't skip combat.
+Choices offered as chips (players, modes, cards to discard)
 and the command buttons wrap within the centre of the table; while the
 spotlight is up they keep a spotlight-wide margin on both sides, so no choice
 runs under it. A chosen chip is filled in brass with a check mark.
