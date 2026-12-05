@@ -190,7 +190,11 @@ line (its column is never narrower than the track). Above the track, always in
 view, is whose turn it is and which (`Turn 9 · Opponent's`, `Turn 1 · yours`),
 in the active seat's dye. Each seat's tags include how many cards it holds
 (`Hand 7`), since a face-down fan at a mat's edge can run off the window, and
-commander damage reads `♛ 6/21 dmg` with its source in the tooltip. The recap's column keeps a
+commander damage taken reads with its source (`♛ Rorix 12/21`), so it can't be
+mistaken for damage dealt. Attack and target arrows pass behind the prompt and
+buttons (which sit above the arrow layer, on their own backing while arrows
+are drawn), and the turn banner shows over the upper mat, so neither hides
+the buttons of the moment. The recap's column keeps a
 floor (210px, or 20% of the window if less), and a long choice
 (`Put Auntie Blyte, Bad Influence into the command zone`) wraps inside its
 button instead of pushing the recap off the table. A disabled primary
@@ -421,10 +425,20 @@ tell auto-pass to ignore that play on other players' turns for the rest of the
 game (a new game, with a new seed, starts with none); it can still be played
 at any stop.
 
+`Stops: all` / `Stops: when it matters` (toolbar, remembered) chooses how
+often auto-pass stops on other players' turns. With `when it matters` it
+stops only when the person is attacked, or when someone else's spell or
+ability targets them or something they control; the end step and untargeted
+spells pass by (in one measured game against Mono-Red Burn, 9 stops became 6,
+all of them burn aimed at the person or attacks).
+
 Combat declarations say what is at stake, from the table only (power on the
 battlefield, not predicted damage): `Opponent attacks you with 2 creatures (6
-power) against your 20 life. You: choose blockers, or take the damage.` (with
-`, as much as all of it` when the power reaches the life total), and with
+power) against your 20 life. You: choose blockers, or take the damage.` When
+the power reaches the life total it adds `: unblocked, that is lethal`, and
+when an attacking commander would reach 21 commander damage (903.10a) it says
+so (`Unblocked, Rorix Bladewing reaches 21 commander damage (15 so far):
+lethal.`); either way the sentence turns red. With
 nothing to choose, why: `Your only creature is tapped.`, `You have no
 creatures to block with.` or `You have no creature that can block these
 attackers.` Before attacking: `You: choose attackers, or skip combat. The

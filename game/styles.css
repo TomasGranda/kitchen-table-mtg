@@ -945,6 +945,11 @@ button.zone:hover { border-color: var(--brass); }
 .combat-line .versus { color: #f0a070; }
 
 .command { display: grid; gap: 6px; justify-items: center; min-width: 0; }
+/* Above the arrow layer (41): an attack or target arrow passes behind the
+   prompt and the buttons, never through them. While arrows are drawn the
+   strip gets a backing, so a line never runs between the words. */
+.command { position: relative; z-index: 42; border-radius: 14px; transition: background-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out); }
+body.arrows-on .command { background: rgb(22 17 12 / 0.92); box-shadow: 0 0 0 8px rgb(22 17 12 / 0.92); }
 .prompt { display: grid; gap: 6px; justify-items: center; text-align: center; }
 /* Always two lines tall (text sits on the lower one), so a prompt that grows
    from one line to two doesn't move the buttons under the cursor. */
@@ -961,6 +966,8 @@ button.zone:hover { border-color: var(--brass); }
   max-width: 52ch;
 }
 .prompt-error { margin: 0; font-size: 12px; color: var(--bad); }
+/* Lethal damage coming in (life or 21 commander damage). */
+.prompt-text.danger { color: #ffb4a6; font-weight: 700; }
 /* Wraps within the centre, clear of the spotlight on the right edge. */
 .prompt-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: min(64ch, 60vw); }
 .x-input { font-size: 13px; }
@@ -1424,9 +1431,11 @@ input.ng-name:focus { outline: 2px solid var(--brass); outline-offset: 1px; }
 .menu button { padding: 8px 12px; background: none; text-align: left; font-size: 13px; }
 .menu button:hover, .menu button:focus-visible { background: rgb(227 180 81 / 0.22); }
 
+/* Over the upper mat, not the centre line: the buttons of the new turn stay
+   visible and clickable while it shows. */
 .turn-banner {
   position: fixed;
-  inset: 50% auto auto 50%;
+  inset: 27% auto auto 50%;
   z-index: 60;
   display: grid;
   justify-items: center;

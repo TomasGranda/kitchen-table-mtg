@@ -217,6 +217,46 @@ function playEntries(view = state) {
   return entries;
 }
 
+// "Stops: when it matters": on other players' turns, auto-pass stops only
+// when the person is attacked, or a spell or ability of someone else's targets
+// them or something they control. Spells without targets (a sweeper) and the
+// end step pass by. Remembered on this device.
+const STOPS_KEY = 'kitchen-table-stops';
+let fewerStops = (() => { try { return localStorage.getItem(STOPS_KEY) === 'matters'; } catch { return false; } })();
+
+/** Whether `item` (a stack item) targets `me` or something `me` controls. */
+const targetsMe = (item, me) => Object.values(item?.targets ?? {}).flat()
+  .some((value) => value === me || (typeof value === 'number' && objectById(value)?.controller === me));
+
+/** Whether any attacker attacks `me` (or a planeswalker of `me`'s). */
+function attackedMe(game, me) {
+  const targets = game.combat?.attackTargets ?? {};
+  return (game.combat?.attackers ?? []).some((id) => {
+    const target = targets[id];
+    return target == null ? players().filter((player) => !isOut(player)).length === 2 && game.active !== me
+      : target === me || (typeof target === 'number' && objectById(target)?.controller === me);
+  });
+}
+
+function renderStops() {
+  const button = $('stops');
+  button.textContent = fewerStops ? 'Stops: when it matters' : 'Stops: all';
+  button.setAttribute('aria-pressed', String(fewerStops));
+  button.title = fewerStops
+    ? 'On other players\' turns, auto-pass stops only when you are attacked or a spell or ability targets you or your permanents. Click for every stop.'
+    : 'On other players\' turns, auto-pass stops whenever you could play something. Click to stop only when it matters to you.';
+}
+
+$('stops').addEventListener('click', () => {
+  fewerStops = !fewerStops;
+  try { localStorage.setItem(STOPS_KEY, fewerStops ? 'matters' : 'all'); } catch { /* storage blocked */ }
+  renderStops();
+  if (state) {
+    render();
+    scheduleAutoPass();
+  }
+});
+
 /** Whether the person to act should get to decide here (see above). */
 function autoPassStops(view) {
   const me = (view.legalActions ?? []).find((action) => action.type === 'pass')?.player;
@@ -225,7 +265,8 @@ function autoPassStops(view) {
   // On another player's turn (or their spell on the stack), plays the person
   // said not to stop for don't count.
   const others = view.canAct && playEntries(view).length > 0;
-  if (top) return top.controller !== me && others;
+  // "Stops: when it matters": only someone else's spell or ability aimed at the person or theirs.
+  if (top) return top.controller !== me && others && (!fewerStops || targetsMe(top, me));
   // Hot-seat: a person's own turn never passes unseen. Their first main phase
   // waits for them to take the screen and see what they drew.
   const people = players().filter((player) => !isAI(player) && !isOut(player));
@@ -235,6 +276,11 @@ function autoPassStops(view) {
   if (!others) return false;
   // Combat only matters when someone attacks: "declares 0 attackers" is no reason to stop.
   const attacking = (game.combat?.attackers?.length ?? 0) > 0;
+  // "Stops: when it matters": only an attack on the person (no end step).
+  if (fewerStops) {
+    return attackedMe(game, me) && (game.step === 'declareBlockers'
+      || (game.step === 'declareAttackers' && Boolean(game.combat?.attackersDeclared)));
+  }
   return game.step === 'end'
     || (game.step === 'declareBlockers' && attacking)
     || (game.step === 'declareAttackers' && Boolean(game.combat?.attackersDeclared) && attacking);
@@ -1477,6 +1523,8 @@ function renderTargetArrows({ settled = false } = {}) {
   }
   for (const node of document.querySelectorAll('.targeted')) node.classList.remove('targeted');
   const arrows = drag?.active ? [] : [...targetArrows(), ...combatArrows()];
+  // With arrows on the table, the prompt and buttons sit above them on their own backing.
+  document.body.classList.toggle('arrows-on', arrows.length > 0);
   // Rebuild only when something moved, so the draw-in animation plays once.
   const key = arrows.map((a) => `${a.kind}:${a.value}:${a.count}:${Math.round(a.sx)},${Math.round(a.sy)}>${Math.round(a.tx)},${Math.round(a.ty)}`).join('|');
   if (key === arrowKey) return;
@@ -2555,9 +2603,10 @@ function renderSeat(element, player) {
     const list = el('div', 'cmdr-damage');
     for (const [id, amount] of taken) {
       const name = objectById(id)?.name ?? cardOf(id).name ?? `#${id}`;
-      // Says what it counts: commander damage taken, out of the 21 that lose the game.
-      const tag = el('span', `tag cmdr${amount >= 15 ? ' danger' : ''}`, `♛ ${amount}/21 dmg`);
-      tag.title = `Commander damage: ${amount} combat damage from ${name}; 21 from one commander loses the game`;
+      // Damage this seat has taken, named by its source ("♛ Rorix 12/21"),
+      // so it can't be read as damage dealt; 21 from one commander loses.
+      const tag = el('span', `tag cmdr${amount >= 15 ? ' danger' : ''}`, `♛ ${String(name).split(/[ ,]/)[0]} ${amount}/21`);
+      tag.title = `Commander damage taken by ${nameOf(player)}: ${amount} combat damage from ${name}; 21 from one commander loses the game`;
       tag.setAttribute('aria-label', tag.title);
       list.append(tag);
     }
@@ -3079,7 +3128,11 @@ const creatures = (n) => `${n} creature${n === 1 ? '' : 's'}`;
  * and with how much power (blockers), or what could swing back (attackers).
  * Facts from the table only: power on the battlefield, not predicted damage.
  */
+/** Set by combatGateText: the declaration on screen faces lethal damage. */
+let promptDanger = false;
+
 function combatGateText() {
+  promptDanger = false;
   const gate = (state.legalActions ?? []).find((a) => a.type === 'declareAttackers' || a.type === 'declareBlockers');
   if (!gate) return '';
   const { game } = state;
@@ -3092,7 +3145,14 @@ function combatGateText() {
     const you = who === 'You';
     const attack = `${nameOf(game.active)} attacks ${you ? 'you' : who} with ${creatures(atMe.length)} (${power} power)`;
     const life = state.life?.[gate.player];
-    const stakes = life == null ? '.' : ` against ${you ? 'your' : `${who}'s`} ${life} life${power >= life ? ', as much as all of it' : ''}.`;
+    const lethalLife = life != null && power >= life;
+    // 903.10a: 21 combat damage from one commander loses the game.
+    const taken = game.commanderDamage?.[gate.player] ?? {};
+    const lethalCommander = atMe.find((id) => state.game.commanders?.[id] != null
+      && (taken[id] ?? 0) + powerOfObject(objectById(id)) >= 21);
+    promptDanger = lethalLife || Boolean(lethalCommander);
+    const stakes = life == null ? '.' : ` against ${you ? 'your' : `${who}'s`} ${life} life${lethalLife ? ': unblocked, that is lethal' : ''}.`
+      + (lethalCommander ? ` Unblocked, ${objectById(lethalCommander)?.name} reaches 21 commander damage (${taken[lethalCommander] ?? 0} so far): lethal.` : '');
     if (actionNeedsInput(gate)) return `${attack}${stakes} ${who}: choose blockers, or take the damage.`;
     // Why there's nothing to choose: no creature, all tapped, or none able to block these.
     const mine = (state.objects ?? []).filter((object) => object.zone === 'battlefield' && object.controller === gate.player && isCreature(object));
@@ -3175,7 +3235,11 @@ function renderPrompt() {
   renderRecap();
   els.prompt.replaceChildren();
   // Always there, even empty, so the controls keep their place.
-  els.prompt.append(el('p', 'prompt-text', promptText()));
+  promptDanger = false;
+  const line = el('p', 'prompt-text', promptText());
+  // Lethal damage coming in: the sentence is red, not just one more line.
+  line.classList.toggle('danger', promptDanger);
+  els.prompt.append(line);
   renderPromptNote();
   // Stopped on someone else's turn for a play: offer to stop stopping for it.
   // Only when the hand on screen is that person's: the chips name cards in it
@@ -3443,6 +3507,7 @@ function renderControls() {
     els.controls.append(button);
   }
   renderAutoPass();
+  renderStops();
   const info = state.undo ?? {};
   // Hot-seat: with the screen being passed, an undo would bring back the
   // previous person's decision, and their hand, to whoever has the screen.
