@@ -253,6 +253,8 @@ function renderStops() {
     : 'On other players\' turns, auto-pass stops whenever you could play something. Click to stop only when it matters to you.';
 }
 
+renderStops();
+
 $('stops').addEventListener('click', () => {
   fewerStops = !fewerStops;
   try { localStorage.setItem(STOPS_KEY, fewerStops ? 'matters' : 'all'); } catch { /* storage blocked */ }
