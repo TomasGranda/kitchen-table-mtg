@@ -222,7 +222,9 @@ function playEntries(view = state) {
 // them or something they control. Spells without targets (a sweeper) and the
 // end step pass by. Remembered on this device.
 const STOPS_KEY = 'kitchen-table-stops';
-let fewerStops = (() => { try { return localStorage.getItem(STOPS_KEY) === 'matters'; } catch { return false; } })();
+// "When it matters" unless the person chose every stop: the noisier mode was
+// the default and both reviews counted it as the main source of clicks.
+let fewerStops = (() => { try { return localStorage.getItem(STOPS_KEY) !== 'all'; } catch { return true; } })();
 
 /** Whether `item` (a stack item) targets `me` or something `me` controls. */
 const targetsMe = (item, me) => Object.values(item?.targets ?? {}).flat()

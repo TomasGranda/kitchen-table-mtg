@@ -437,8 +437,8 @@ auto-pay) offers only `No (not enough mana to pay)`, instead of a Yes that
 would fail. When leaving one's main phase loses cards still playable from
 exile this turn (Jeska's Will), the beat lasts 4 seconds and names them.
 
-`Stops: all` / `Stops: when it matters` (toolbar, remembered) chooses how
-often auto-pass stops on other players' turns. With `when it matters` it
+`Stops: when it matters` (the default) / `Stops: all` (toolbar, remembered)
+chooses how often auto-pass stops on other players' turns. With `when it matters` it
 stops only when the person is attacked, or when someone else's spell or
 ability targets them or something they control; the end step and untargeted
 spells pass by (in one measured game against Mono-Red Burn, 9 stops became 6,
