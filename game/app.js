@@ -537,13 +537,15 @@ function buildRecap(before, after, moves, me = lastHuman ?? 'you') {
     events.push(`Your ${object.name} ${fate}.`);
   }
   if (!life.length && !events.length) return null;
-  return { life: life.length ? `Life: ${life.join(' · ')}` : null, events, expanded: false };
+  return { life: life.length ? `Life: ${life.join(' · ')}` : null, events, expanded: false, turn: after.game.turn, viewer: me };
 }
 
 /** Once the person has a real decision again, turn what the computer did into the recap. */
 function settleRecap() {
   if (!recapBase || aiActor || (!state.game.result && autoPassAction())) return;
-  recap = buildRecap(recapBase, state, recapMoves);
+  // Nothing new since: the recap on screen stays (an empty one used to replace it).
+  const next = buildRecap(recapBase, state, recapMoves);
+  if (next) recap = next;
   recapBase = null;
   recapMoves = [];
 }
@@ -705,7 +707,9 @@ function guarded(fn, label = null) {
     // The person acted: auto-pass may pass for them again (and any other click replaces `End turn`).
     autoPassHeld = false;
     endingTurn = null;
-    recap = null;
+    // The recap stays through the person's own clicks (answering a trigger
+    // used to wipe what the computer did); it goes when the turn changes
+    // (see renderRecap) or with its ×.
     window.clearTimeout(autoPassTimer);
     gestureLabel = typeof label === 'function' ? label(state) : label;
     hideMenu();
@@ -3262,6 +3266,9 @@ function renderRecap() {
   slot.replaceChildren();
   els.spotlight.querySelector('.recap')?.remove();
   if (!recap?.expanded) slot.style.minHeight = '';
+  // It lasts until the turn has moved on past its viewer's own turn: seen at
+  // the computer's end step, it stays through the viewer's turn that follows.
+  if (recap && recap.turn != null && state.game.turn !== recap.turn && state.game.active !== recap.viewer) recap = null;
   if (!recap || aiActor) return;
   const inSpotlight = els.spotlight.classList.contains('show');
   const box = el('section', `recap${recap.expanded ? ' expanded' : ''}${inSpotlight ? ' in-spotlight' : ''}`);

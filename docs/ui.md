@@ -414,7 +414,10 @@ table (its slot keeps the closed height). While a spell is held up in the
 stack spotlight, which floats over that column, the box moves to the top of
 the spotlight instead (as wide as the spotlight, so the card stays whole, and
 up to about a third of the window's height), so it is never hidden exactly when the computer is
-acting. It goes away when the person acts, or with its `×`.
+acting. It stays through the person's own clicks (answering a trigger no
+longer wipes it) and goes away once the turn has moved past its viewer's own
+turn (seen at the computer's end step, it lasts through the viewer's turn), or
+with its `×`. A later recap with nothing new doesn't replace it.
 
 Each stop on another player's turn names what makes it worth stopping:
 `Opponent is attacking: you can respond before blockers are declared, or
