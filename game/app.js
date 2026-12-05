@@ -218,6 +218,10 @@ function autoPassStops(view) {
   // said not to stop for don't count.
   const others = view.canAct && playEntries(view).length > 0;
   if (top) return top.controller !== me && others;
+  // Hot-seat: a person's own turn never passes unseen. Their first main phase
+  // waits for them to take the screen and see what they drew.
+  const people = players().filter((player) => !isAI(player) && !isOut(player));
+  if (people.length > 1 && game.active === me && game.step === 'main1' && shownHand.seat !== me) return true;
   if (!view.canAct || endingMyTurn(view, me)) return false;
   if (game.active === me) return game.step === 'main1' || game.step === 'main2';
   if (!others) return false;
@@ -3007,7 +3011,10 @@ function renderPrompt() {
   els.prompt.append(el('p', 'prompt-text', promptText()));
   renderPromptNote();
   // Stopped on someone else's turn for a play: offer to stop stopping for it.
-  if (othersStop()) {
+  // Only when the hand on screen is that person's: the chips name cards in it
+  // (never under the pass-the-screen panel, nor while someone else's hand is
+  // shown because this person only passes).
+  if (othersStop() && handView(handOwner()).show === handOwner()) {
     const entries = playEntries().slice(0, 3);
     if (entries.length) {
       const row = el('div', 'prompt-row');
@@ -3522,7 +3529,9 @@ async function openNewGame() {
   const setup = state?.setup;
   deckChoices = { ...(saved.decks ?? {}), ...(setup?.decks ?? {}) };
   // Most people play the computer: every seat but yours is a computer unless chosen otherwise.
-  aiSeats = new Set(state?.ai?.length ? state.ai : (saved.ai ?? ['opponent', 'left', 'across', 'right']));
+  // A game being played keeps its seats as they are, people included (an
+  // empty computer list means everyone is a person, not "no choice yet").
+  aiSeats = new Set(state?.game && !state.welcome ? (state.ai ?? []) : (saved.ai ?? ['opponent', 'left', 'across', 'right']));
   // Seats the current game doesn't have (switching from two players to four) start as computers too.
   for (const seat of SEAT_ORDER[4]) if (seat !== 'you' && !players().includes(seat)) aiSeats.add(seat);
   // Starting over while a game is being played ends it: say so before it happens.
@@ -3686,8 +3695,12 @@ wc.sample.addEventListener('click', () => startFromWelcome(
 ));
 wc.more.addEventListener('click', () => openNewGame());
 
-// Debug tools (add any card to a hand) only with ?debug in the address.
-$('debug-add-open').hidden = !new URLSearchParams(location.search).has('debug');
+// Debug tools (add any card to a hand) only with ?debug in the address. So
+// are the drawer's "All actions" and "Raw state": they show hidden
+// information (every hand and library, the plays of a covered hand).
+const DEBUG = new URLSearchParams(location.search).has('debug');
+$('debug-add-open').hidden = !DEBUG;
+for (const tab of document.querySelectorAll('[data-tab="actions"], [data-tab="debug"]')) tab.hidden = !DEBUG;
 
 // ---------------------------------------------------------------- debug: add a card to a hand
 
@@ -3881,6 +3894,8 @@ zv.cards.addEventListener('click', (event) => {
 
 function openDrawer(tab) {
   drawerTab = tab ?? drawerTab;
+  // The hidden-information tabs exist only with ?debug.
+  if (!DEBUG && ['actions', 'debug'].includes(drawerTab)) drawerTab = 'log';
   els.drawer.hidden = false;
   els.drawerToggle.setAttribute('aria-expanded', 'true');
   renderDrawer();

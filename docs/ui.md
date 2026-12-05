@@ -81,6 +81,14 @@ before them gets a real decision. The page remembers, for the tab's session,
 whose hand was last shown, so neither Undo nor a reload shows a hand to the
 wrong person. Games with one person against computers never show the panel.
 
+Nothing else on screen names a covered card: the prompt under the panel names
+no plays, and the `Don't stop for …` chips appear only while the hand on
+screen belongs to the person who has priority (not while someone else's hand
+is shown because this person only passes). A person's own turn never passes
+unseen: their first main phase waits for them to take the screen, even with
+nothing to play. The drawer's `All actions` and `Raw state` tabs, which show
+every hand and library, exist only with `?debug` in the address.
+
 ## Layout
 
 The page is a full-screen kitchen table, not a dashboard, for two or four
@@ -247,7 +255,8 @@ payment, a new stack item or the end of the game. Feedback is short and answers
 a change: cards entering slide in, damaged cards shake, P/T changes pop, the
 d20 rolls with a floating life delta, resolved items show a toast, and a new
 turn shows one banner. `prefers-reduced-motion` turns animation off. The log,
-graveyard lists, every legal action and the raw state live in a side drawer.
+graveyard lists, and (with `?debug` only, since they show hidden cards) every
+legal action and the raw state live in a side drawer.
 
 A creature's P/T label shows its current power and what is left of its
 toughness after damage (a 2/2 Grizzly Bears with 1 damage reads `2/1`). Each
