@@ -101,7 +101,10 @@ passes for them if they have nothing to do; otherwise they decide, or say
 everyone, so the other never got a chance to respond, and the panel flashed
 for a frame between passes.)
 
-After `Show … hand` with nothing to do, the turn goes on by itself; and the
+When the turn passes to someone else, the hand of the person who had the
+screen goes away at once (the band reads `The turn moves on…`) until the next
+person's panel comes up, so it can't be seen by whoever takes the screen
+early. After `Show … hand` with nothing to do, the turn goes on by itself; and the
 page never shows `… nothing to do here, passing…` without a pass on its way
 (each redraw checks). The turn banner and the main-phase prompt use the seat's
 name in hot-seat (`Ana's turn`, `Ana's main phase`), never "Your".
@@ -183,7 +186,11 @@ own backing above the cards, so in hot-seat a hand at the bottom of the table
 reads as the top seat's when that seat acts. Zone labels (`Library`,
 `Graveyard`), seat tags (`Active`, `Priority`) and step names are 11px at
 4.5:1 or more on every dye, card badges 11px, and the phase track keeps to one
-line (its column is never narrower than the track). The recap's column keeps a
+line (its column is never narrower than the track). Above the track, always in
+view, is whose turn it is and which (`Turn 9 · Opponent's`, `Turn 1 · yours`),
+in the active seat's dye. Each seat's tags include how many cards it holds
+(`Hand 7`), since a face-down fan at a mat's edge can run off the window, and
+commander damage reads `♛ 6/21 dmg` with its source in the tooltip. The recap's column keeps a
 floor (210px, or 20% of the window if less), and a long choice
 (`Put Auntie Blyte, Bad Influence into the command zone`) wraps inside its
 button instead of pushing the recap off the table. A disabled primary
@@ -365,7 +372,10 @@ step: you can cast an instant or use an ability now, or continue.`, and so on.
 
 While auto-pass is about to pass, the centre line shows `You: nothing to do
 here, passing…` instead of buttons that would vanish before they could be
-used. When it leaves the person's own main phase because nothing is left to
+used. Leaving one's own main phase is not instant: for 1.4 seconds the centre
+line reads `Ana: nothing left to play, moving on…` with one button, `Stay in
+this phase`, which keeps the phase (to attack, or to hold mana) until the
+person acts. When it leaves the person's own main phase because nothing is left to
 play, it says so once per turn (`Nothing left to play: on to combat. Undo to
 go back to your main phase.` from main 1, `… your turn ends …` from main 2)
 and that pass is an undo point (`Undo: Auto-pass (end of turn)`), so one

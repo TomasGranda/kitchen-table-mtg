@@ -286,14 +286,42 @@ function autoPassAction() {
 
 /** Whether a pass is already waiting to be sent (see render's check). */
 let autoPassQueued = false;
+/**
+ * Leaving the person's own main phase is not instant: a short beat, with a
+ * `Stay` button, so they see what they just did and can keep the phase (to
+ * attack, or to hold mana) without reaching for Undo.
+ */
+const AUTO_PASS_BEAT_MS = 1400;
+let autoPassBeat = false;
+
+/** The pass about to leave the person's own main phase (nothing left to play there). */
+function leavingOwnMain(view, pass) {
+  const { game } = view;
+  return Boolean(pass) && pass.type === 'pass' && game.active === pass.player && !view.stack?.length
+    && (game.step === 'main1' || game.step === 'main2') && !endingMyTurn(view, pass.player);
+}
+
+/** `Stay`: keep this main phase; auto-pass waits until the person acts. */
+function stayInPhase() {
+  window.clearTimeout(autoPassTimer);
+  autoPassQueued = false;
+  autoPassBeat = false;
+  autoPassHeld = true;
+  render();
+}
 
 function scheduleAutoPass() {
   window.clearTimeout(autoPassTimer);
   autoPassQueued = false;
-  if (!autoPassAction()) return;
+  autoPassBeat = false;
+  const next = autoPassAction();
+  if (!next) return;
   autoPassQueued = true;
+  autoPassBeat = leavingOwnMain(state, next);
+  if (autoPassBeat && state) renderControls();
   autoPassTimer = window.setTimeout(async () => {
     autoPassQueued = false;
+    autoPassBeat = false;
     // A click, a drag or a dialog in progress: try again shortly.
     if (busy || drag?.active || document.querySelector('dialog[open]')) {
       scheduleAutoPass();
@@ -304,8 +332,7 @@ function scheduleAutoPass() {
     // Leaving the person's own main phase because nothing is left to play:
     // say so, and keep an undo point there so they can go back to it.
     const { game } = state;
-    const leavingMain = pass.type === 'pass' && game.active === pass.player && !state.stack?.length
-      && (game.step === 'main1' || game.step === 'main2') && !endingMyTurn(state, pass.player);
+    const leavingMain = leavingOwnMain(state, pass);
     // Once per turn: leaving main 1 already says the turn is moving on.
     if (leavingMain && autoPassNoticeTurn !== game.turn) {
       autoPassNoticeTurn = game.turn;
@@ -326,7 +353,7 @@ function scheduleAutoPass() {
       busy = false;
       if (state) renderControls();
     }
-  }, AUTO_PASS_MS);
+  }, autoPassBeat ? AUTO_PASS_BEAT_MS : AUTO_PASS_MS);
 }
 
 function renderAutoPass() {
@@ -2494,6 +2521,12 @@ function renderSeat(element, player) {
   if (isAI(player)) tags.append(el('span', 'tag ai', 'AI'));
   if (game.active === player) tags.append(el('span', 'tag', 'Active'));
   if (game.priority === player) tags.append(el('span', 'tag priority', 'Priority'));
+  // How many cards each player holds is public; the face-down fan at a mat's
+  // edge can run off the window, so the count is on the seat.
+  const held = objectsIn('hand', player).length;
+  const hand = el('span', 'tag hand-count', `Hand ${held}`);
+  hand.title = `${nameOf(player)} holds ${held} card${held === 1 ? '' : 's'}`;
+  tags.append(hand);
   const pool = el('div', 'pool');
   for (const symbol of game.pools?.[player] ?? []) {
     const match = /^\{([WUBRGC])(:artifact)?\}$/.exec(symbol);
@@ -2522,8 +2555,10 @@ function renderSeat(element, player) {
     const list = el('div', 'cmdr-damage');
     for (const [id, amount] of taken) {
       const name = objectById(id)?.name ?? cardOf(id).name ?? `#${id}`;
-      const tag = el('span', `tag cmdr${amount >= 15 ? ' danger' : ''}`, `♛ ${amount}/21`);
-      tag.title = `${amount} combat damage from ${name} (21 loses the game)`;
+      // Says what it counts: commander damage taken, out of the 21 that lose the game.
+      const tag = el('span', `tag cmdr${amount >= 15 ? ' danger' : ''}`, `♛ ${amount}/21 dmg`);
+      tag.title = `Commander damage: ${amount} combat damage from ${name}; 21 from one commander loses the game`;
+      tag.setAttribute('aria-label', tag.title);
       list.append(tag);
     }
     element.append(list);
@@ -2682,7 +2717,12 @@ function handView(owner) {
   }
   if (autoPassAction()) {
     if (handoffTo) return { covered: handoffTo };
-    return humans.includes(shownHand.seat) ? { show: shownHand.seat } : { covered: owner };
+    if (!humans.includes(shownHand.seat)) return { covered: owner };
+    // The person at the screen keeps their hand during their own turn (others'
+    // quick passes included). Once the turn is someone else's, their hand goes
+    // away at once, before the next person's panel comes up.
+    if (state.game.active !== shownHand.seat) return { blank: shownHand.seat };
+    return { show: shownHand.seat };
   }
   if (owner === shownHand.seat) {
     handoffTo = null;
@@ -2712,6 +2752,14 @@ const handCovered = (owner) => handView(owner).covered != null;
 
 function renderHand() {
   const view = handView(handOwner());
+  if (view.blank) {
+    // Between two people: nobody's hand while the turn moves on.
+    els.handLabel.textContent = '';
+    els.hand.classList.remove('reveal');
+    hidePreview();
+    els.hand.replaceChildren(el('span', 'hand-empty', 'The turn moves on…'));
+    return;
+  }
   const owner = view.show ?? view.covered;
   const cards = objectsIn('hand', owner);
   els.handLabel.className = `hand-label seat-${owner}`;
@@ -2782,6 +2830,11 @@ function renderHand() {
 function renderPhases() {
   const current = state.game.step;
   els.phases.replaceChildren();
+  // Whose turn and which one, always in view (the banner only flashes it).
+  const active = state.game.active;
+  const whose = active === 'you' && !hotSeat() ? 'yours' : `${nameOf(active)}'s`;
+  els.phases.dataset.turn = `Turn ${state.game.turn} · ${whose}`;
+  els.phases.className = `phases seat-${active}`;
   let passed = true;
   for (const phase of PHASES) {
     const item = el('li', 'phase');
@@ -3285,7 +3338,8 @@ function controlsModel() {
   // Hot-seat: the next person hasn't taken the screen yet (the hand panel's button reveals it).
   if (handCovered(handOwner())) return [];
   // Auto-pass is about to pass: the buttons would be gone before they could be used.
-  if (autoPassAction()) return [];
+  // Leaving one's own main phase: a beat with the one button that keeps it.
+  if (autoPassAction()) return autoPassBeat ? [control('Stay in this phase', stayInPhase, 'primary')] : [];
   if (pending) {
     const { action } = pending;
     let label = 'Confirm';
@@ -3376,7 +3430,9 @@ function renderControls() {
   const priority = state.game.commanderChoices?.[0]?.owner ?? state.game.freeCast?.player ?? state.game.priority;
   // While a computer seat plays, the prompt already says so: no second label.
   if (priority && !state.game.result && !aiActor) {
-    const label = autoPassAction() ? `${nameOf(priority)}: nothing to do here, passing…` : `${nameOf(priority)} to act`;
+    const label = !autoPassAction() ? `${nameOf(priority)} to act`
+      : autoPassBeat ? `${nameOf(priority)}: nothing left to play, moving on…`
+        : `${nameOf(priority)}: nothing to do here, passing…`;
     els.controls.append(el('span', `acting seat-${priority}`, label));
   }
   for (const entry of controlsModel()) {

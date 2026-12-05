@@ -853,7 +853,20 @@ button.zone:hover { border-color: var(--brass); }
 .middle { grid-area: middle; }
 .table.seats-4 .phases { flex-wrap: nowrap; }
 .table.seats-4 .phase { padding: 4px 7px; font-size: 11px; }
-.phases { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; flex-wrap: nowrap; }
+/* Two rows: "Turn 9 · Opponent's" above the five phase pills (one line). As a
+   grid, its width is the wider of the two, not their sum. */
+.phases { display: grid; grid-auto-flow: column; column-gap: 2px; align-items: start; justify-content: start; margin: 0; padding: 0; list-style: none; }
+.phases::before {
+  content: attr(data-turn);
+  grid-row: 1;
+  grid-column: 1 / span 5;
+  margin: 0 0 3px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--seat-ink, var(--paper));
+}
+.phases > .phase { grid-row: 2; }
 .phase {
   display: grid;
   white-space: nowrap;
