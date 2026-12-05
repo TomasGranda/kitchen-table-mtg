@@ -377,9 +377,9 @@ step: you can cast an instant or use an ability now, or continue.`, and so on.
 While auto-pass is about to pass, the centre line shows `You: nothing to do
 here, passing…` instead of buttons that would vanish before they could be
 used. Leaving one's own main phase is not instant: for 1.4 seconds the centre
-line reads `Ana: nothing left to play, moving on…` with one button, `Stay in
-this phase`, which keeps the phase (to attack, or to hold mana) until the
-person acts. When it leaves the person's own main phase because nothing is left to
+line reads `Ana: nothing left to play, moving on…` with `Stay in this phase`,
+which keeps the phase (to attack, or to hold mana) until the person acts, and
+`Move on now`, which skips the rest of the beat. When it leaves the person's own main phase because nothing is left to
 play, it says so once per turn (`Nothing left to play: on to combat. Undo to
 go back to your main phase.` from main 1, `… your turn ends …` from main 2)
 and that pass is an undo point (`Undo: Auto-pass (end of turn)`), so one
@@ -431,7 +431,10 @@ at any stop.
 A yes/no a card asks (`Mana Vault: "you may pay {4}"`, Angelheart Vial)
 offers `Always Yes for …` / `Always No for …` chips: for the rest of the game
 that card's question is answered by itself (a remembered Yes becomes No when
-it can't be paid). A "you may pay" that can't be paid even by tapping every
+it can't be paid). Each time, a note says so (`T-45 Power Armor: answered No
+by itself (a saved answer). To change it: Log › Saved answers.`); the Log
+drawer lists the saved answers with a `Forget` for each. They are kept for the
+tab's session, so a reload keeps them. A "you may pay" that can't be paid even by tapping every
 untapped source (the session view marks it `cantPay`, trying the same taps as
 auto-pay) offers only `No (not enough mana to pay)`, instead of a Yes that
 would fail. When leaving one's main phase loses cards still playable from

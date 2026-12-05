@@ -263,11 +263,20 @@ $('stops').addEventListener('click', () => {
 // Angelheart Vial". A yes/no a card asks every turn is answered by itself
 // from then on (a "may pay" Yes that can't be paid is answered No). Keyed by
 // seat, the asking card's name and the question; a new seed starts empty.
-let rememberedAnswers = { seed: null, answers: new Map() };
+// Kept for the tab's session, so a reload keeps them.
+const ANSWERS_KEY = 'kitchen-table-answers';
+let rememberedAnswers = { seed: undefined, answers: new Map() };
 function answersBook() {
   const seed = state?.setup?.seed ?? null;
-  if (rememberedAnswers.seed !== seed) rememberedAnswers = { seed, answers: new Map() };
+  if (rememberedAnswers.seed !== seed) {
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(ANSWERS_KEY)); } catch { /* storage blocked */ }
+    rememberedAnswers = { seed, answers: new Map(saved?.seed === seed ? saved.answers : []) };
+  }
   return rememberedAnswers.answers;
+}
+function saveAnswers() {
+  try { sessionStorage.setItem(ANSWERS_KEY, JSON.stringify({ seed: rememberedAnswers.seed, answers: [...rememberedAnswers.answers] })); } catch { /* storage blocked */ }
 }
 const answerKey = (action) => `${action.player}|${action.source}|${action.prompt}`;
 
@@ -391,6 +400,14 @@ function exiledToPlay(player) {
 }
 const AUTO_PASS_EXILE_BEAT_MS = 4000;
 
+/** `Move on now`: skip the rest of the beat. */
+let beatSkipped = false;
+function moveOnNow() {
+  beatSkipped = true;
+  scheduleAutoPass();
+  if (state) renderControls();
+}
+
 /** `Stay`: keep this main phase; auto-pass waits until the person acts. */
 function stayInPhase() {
   window.clearTimeout(autoPassTimer);
@@ -407,7 +424,8 @@ function scheduleAutoPass() {
   const next = autoPassAction();
   if (!next) return;
   autoPassQueued = true;
-  autoPassBeat = leavingOwnMain(state, next);
+  autoPassBeat = leavingOwnMain(state, next) && !beatSkipped;
+  beatSkipped = false;
   // Exiled cards still playable this turn: a longer beat that names them.
   const exiled = autoPassBeat ? exiledToPlay(next.player) : [];
   if (exiled.length) showHint(`In exile, playable this turn but not right now (mana, or a land already played): ${exiled.join(', ')}. Stay to keep the phase.`);
@@ -436,8 +454,11 @@ function scheduleAutoPass() {
     }
     busy = true;
     aiShowedMove = false;
-    // A remembered answer replaces the question's own selection.
-    if (pass.type === 'answerChoice') pending = null;
+    // A remembered answer replaces the question's own selection, and says so.
+    if (pass.type === 'answerChoice') {
+      pending = null;
+      showHint(`${String(pass.source).split(/[,:]/)[0]}: answered ${pass.value ? 'Yes' : 'No'} by itself (a saved answer). To change it: Log › Saved answers.`);
+    }
     try {
       const result = await api('/api/action', leavingMain
         ? { action: pass, checkpoint: true, label: `Auto-pass (${game.step === 'main2' ? 'end of turn' : 'leave main phase'})` }
@@ -3354,6 +3375,7 @@ function renderPrompt() {
       chip.title = `For the rest of this game, ${short}'s "${ask.prompt}" is answered ${value ? 'Yes (No when it can\'t be paid)' : 'No'} by itself.`;
       chip.addEventListener('click', () => {
         answersBook().set(answerKey(ask), value);
+        saveAnswers();
         sendAnswer(value);
       });
       row.append(chip);
@@ -3500,7 +3522,7 @@ function controlsModel() {
   if (handCovered(handOwner())) return [];
   // Auto-pass is about to pass: the buttons would be gone before they could be used.
   // Leaving one's own main phase: a beat with the one button that keeps it.
-  if (autoPassAction()) return autoPassBeat ? [control('Stay in this phase', stayInPhase, 'primary')] : [];
+  if (autoPassAction()) return autoPassBeat ? [control('Stay in this phase', stayInPhase, 'primary'), control('Move on now', moveOnNow)] : [];
   if (pending) {
     const { action } = pending;
     let label = 'Confirm';
@@ -4275,6 +4297,27 @@ function renderDrawer() {
   const body = els.drawerBody;
   body.replaceChildren();
   if (drawerTab === 'log') {
+    // Saved answers ("Always No for Mana Vault"), each one can be forgotten.
+    const saved = [...answersBook()];
+    if (saved.length) {
+      const box = el('section', 'saved-answers');
+      box.append(el('h3', '', 'Saved answers (this game)'));
+      for (const [key, value] of saved) {
+        const [seat, source, prompt] = key.split('|');
+        const row = el('div', 'saved-answer');
+        row.append(el('span', '', `${nameOf(seat)} · ${source}: "${prompt}" → ${value ? 'Yes' : 'No'}`));
+        const forget = el('button', 'link-button', 'Forget');
+        forget.type = 'button';
+        forget.addEventListener('click', () => {
+          answersBook().delete(key);
+          saveAnswers();
+          renderDrawer();
+        });
+        row.append(forget);
+        box.append(row);
+      }
+      body.append(box);
+    }
     // Priority passes are most of the log and say little: hidden unless asked for.
     const toggle = el('button', 'link-button', showPasses ? 'Hide priority passes' : 'Show priority passes');
     toggle.type = 'button';
