@@ -72,9 +72,14 @@ next player keeping their opening hand, a blocker, a response), the hand band
 shows a panel instead (`Beto to act · Pass the screen to Beto. The hand stays
 hidden until then. · Show Beto's hand`), the prompt says `Beto to act: pass the
 screen, then show the hand.`, and there are no buttons to click for them until
-it is revealed. The page remembers, for the tab's session, whose hand was last
-shown, so neither Undo nor a reload shows a hand to the wrong person. Games
-with one person against computers never show the panel.
+it is revealed. The first opening hand of a game is covered too, since nobody
+has taken the screen yet. While priority only bounces between people for
+automatic passes, nothing changes hands: a panel that is up stays up until its
+person shows their hand (the hand of the person before them never comes back
+in between, measured every 30 ms through an end of turn), or until the person
+before them gets a real decision. The page remembers, for the tab's session,
+whose hand was last shown, so neither Undo nor a reload shows a hand to the
+wrong person. Games with one person against computers never show the panel.
 
 ## Layout
 

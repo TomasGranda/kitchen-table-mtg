@@ -2581,26 +2581,62 @@ function setShownHand(seat) {
   try { sessionStorage.setItem(SHOWN_HAND_KEY, JSON.stringify(shownHand)); } catch { /* storage blocked */ }
 }
 
-/** Whether the hand at the bottom must stay covered until its owner takes the screen. */
-function handCovered(owner) {
+/**
+ * The person the screen is being passed to. Once their panel is up it stays
+ * until they show their hand, even while priority flicks back to the person
+ * before them for an automatic pass (whose hand would otherwise reappear for
+ * a moment, to whoever has the screen by then). It goes away early only when
+ * that earlier person gets a real decision.
+ */
+let handoffTo = null;
+
+/**
+ * What the hand band shows for `owner` (the person priority waits on):
+ * `{ covered: seat }` for the pass-the-screen panel of `seat`, or
+ * `{ show: seat }` for that seat's hand. While `owner` only passes
+ * automatically, nothing changes hands: the pending panel stays, or the hand
+ * of whoever has the screen. A real decision by someone who doesn't have the
+ * screen (including the first opening hand of a game) covers the hand and
+ * asks for the screen to be passed.
+ */
+function handView(owner) {
   const seed = state?.setup?.seed ?? null;
-  if (shownHand.seed !== seed) shownHand = { seed, seat: null };
+  if (shownHand.seed !== seed) {
+    shownHand = { seed, seat: null };
+    handoffTo = null;
+  }
   const humans = players().filter((player) => !isAI(player) && !isOut(player));
-  if (humans.length < 2 || !humans.includes(owner) || state.game.result) return false;
-  if (shownHand.seat == null) setShownHand(owner);
-  return shownHand.seat !== owner;
+  if (humans.length < 2 || !humans.includes(owner) || state.game.result) {
+    handoffTo = null;
+    return { show: owner };
+  }
+  if (autoPassAction()) {
+    if (handoffTo) return { covered: handoffTo };
+    return humans.includes(shownHand.seat) ? { show: shownHand.seat } : { covered: owner };
+  }
+  if (owner === shownHand.seat) {
+    handoffTo = null;
+    return { show: owner };
+  }
+  handoffTo = owner;
+  return { covered: owner };
 }
 
+/** Whether the person priority waits on can't act yet: their hand is behind the panel. */
+const handCovered = (owner) => handView(owner).covered != null;
+
 function renderHand() {
-  const owner = handOwner();
+  const view = handView(handOwner());
+  const owner = view.show ?? view.covered;
   const cards = objectsIn('hand', owner);
   els.handLabel.className = `hand-label seat-${owner}`;
-  if (handCovered(owner)) {
-    const who = nameOf(owner);
+  if (view.covered) {
+    const seat = view.covered;
+    const who = nameOf(seat);
     els.handLabel.textContent = '';
     els.hand.classList.remove('reveal');
     hidePreview();
-    const panel = el('div', `handoff seat-${owner}`);
+    const panel = el('div', `handoff seat-${seat}`);
     panel.append(
       el('strong', '', `${who} to act`),
       el('span', '', `Pass the screen to ${who === 'You' ? 'the player in the You seat' : who}. The hand stays hidden until then.`),
@@ -2608,7 +2644,8 @@ function renderHand() {
     const show = el('button', 'control primary', `Show ${who === 'You' ? 'my' : `${who}'s`} hand`);
     show.type = 'button';
     show.addEventListener('click', () => {
-      setShownHand(owner);
+      setShownHand(seat);
+      handoffTo = null;
       render();
     });
     panel.append(show);
@@ -2766,7 +2803,8 @@ function promptText() {
     return `${who} ${why}. ${nameOf(winner)} won, ${turns}.`;
   }
   if (aiActor) return `${nameOf(aiActor)} (AI) is playing…`;
-  if (handCovered(handOwner())) return `${nameOf(handOwner())} to act: pass the screen, then show the hand.`;
+  const handoff = handView(handOwner()).covered;
+  if (handoff) return `${nameOf(handoff)} to act: pass the screen, then show the hand.`;
   if (pending) {
     const { action } = pending;
     const who = nameOf(action.player);
