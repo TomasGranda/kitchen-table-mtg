@@ -1299,7 +1299,7 @@ body.welcoming .drawer-toggle { visibility: hidden; }
 .ng-seat-name { min-width: 7ch; font-weight: 800; color: var(--seat-ink, var(--paper)); }
 /* A person's seat: its name is editable. */
 input.ng-name {
-  width: 11ch;
+  width: 14ch;
   padding: 4px 8px;
   border: 1px solid rgb(255 255 255 / 0.16);
   border-radius: 8px;
@@ -1307,7 +1307,10 @@ input.ng-name {
   font-weight: 800;
   background: rgb(0 0 0 / 0.3);
 }
-input.ng-name::placeholder { color: var(--seat-ink, var(--paper)); opacity: 0.85; }
+/* The placeholder reads as a field to fill, not as a heading. */
+input.ng-name::placeholder { color: var(--paper-dim); font-weight: 500; font-style: italic; opacity: 1; }
+input.ng-name:focus { outline: 2px solid var(--brass); outline-offset: 1px; }
+.handoff-buttons { display: flex; gap: 8px; justify-content: center; }
 /* Starting over ends the game in progress. */
 .ng-warn { margin: 0; padding: 6px 10px; border-radius: 8px; font-size: 13px; color: var(--paper); background: rgb(227 180 81 / 0.14); box-shadow: inset 0 0 0 1px rgb(227 180 81 / 0.4); }
 .ng-warn[hidden] { display: none; }

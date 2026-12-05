@@ -103,7 +103,15 @@ function el(tag, className = '', text = '') {
 // device; a computer seat keeps its seat name.
 const SEAT_NAMES_KEY = 'kitchen-table-seat-names';
 let seatNames = (() => { try { return JSON.parse(localStorage.getItem(SEAT_NAMES_KEY)) ?? {}; } catch { return {}; } })();
-const nameOf = (player) => (!isAI(player) && String(seatNames[player] ?? '').trim()) || (PLAYER_NAME[player] ?? player);
+// With two or more people at one screen, "You" and "Left" say nothing about
+// who is who: an unnamed person's seat is "Player 1…4" (in turn order).
+const hotSeat = () => players().filter((player) => !isAI(player)).length > 1;
+function nameOf(player) {
+  const named = !isAI(player) && String(seatNames[player] ?? '').trim();
+  if (named) return named;
+  if (state?.game && !isAI(player) && PLAYER_NAME[player] && hotSeat()) return `Player ${players().indexOf(player) + 1}`;
+  return PLAYER_NAME[player] ?? player;
+}
 const players = () => state?.game?.players ?? ['you', 'opponent'];
 const isOut = (player) => (state?.game?.eliminated ?? []).includes(player);
 const positionOf = (player) => (POSITIONS[players().length] ?? POSITIONS[2])[player] ?? 'top';
@@ -381,8 +389,7 @@ function recapLine(text, me, attacks) {
  * what happened in order and why (casts, attacks, damage and its source,
  * deaths), then any of their permanents that left in a way the log didn't say.
  */
-function buildRecap(before, after, moves) {
-  const me = lastHuman ?? 'you';
+function buildRecap(before, after, moves, me = lastHuman ?? 'you') {
   const life = players()
     .filter((player) => before.life?.[player] != null && before.life[player] !== after.life?.[player])
     .map((player) => `${nameOf(player)} ${before.life[player]} → ${after.life[player]}`);
@@ -2593,6 +2600,8 @@ function setShownHand(seat) {
  * that earlier person gets a real decision.
  */
 let handoffTo = null;
+/** Hot-seat: the last table each person saw while their hand was on screen, for their recap. */
+let seatSeen = {};
 
 /**
  * What the hand band shows for `owner` (the person priority waits on):
@@ -2608,6 +2617,7 @@ function handView(owner) {
   if (shownHand.seed !== seed) {
     shownHand = { seed, seat: null };
     handoffTo = null;
+    seatSeen = {};
   }
   const humans = players().filter((player) => !isAI(player) && !isOut(player));
   if (humans.length < 2 || !humans.includes(owner) || state.game.result) {
@@ -2650,12 +2660,31 @@ function renderHand() {
     show.addEventListener('click', () => {
       setShownHand(seat);
       handoffTo = null;
+      // What happened since this person last had the screen, as against the computer.
+      if (seatSeen[seat]) recap = buildRecap(seatSeen[seat], state, [], seat);
       render();
     });
-    panel.append(show);
+    const buttons = el('div', 'handoff-buttons');
+    buttons.append(show);
+    // A chance to respond on someone else's turn or spell: the person can say
+    // "no" across the table without the screen changing hands twice.
+    const pass = (state.legalActions ?? []).find((action) => action.type === 'pass' && action.player === seat);
+    const optional = pass && !(state.legalActions ?? []).some((action) => action.player === seat
+      && ['answerChoice', 'putTrigger', 'declineFreeCast', 'declineWard', 'keepHand', 'bottomCards', ...COMBAT_GATES].includes(action.type))
+      && (state.stack?.length ? state.stack.at(-1).controller !== seat : state.game.active !== seat);
+    if (optional) {
+      const skip = el('button', 'control', `${who} passes`);
+      skip.type = 'button';
+      skip.title = `${who} doesn't respond: the game goes on without showing ${who === 'You' ? 'your' : 'their'} hand.`;
+      skip.addEventListener('click', () => sendAction(pass));
+      buttons.append(skip);
+    }
+    panel.append(buttons);
     els.hand.replaceChildren(panel);
     return;
   }
+  // The person on screen sees the table from here on; their next recap starts here.
+  if (players().filter((player) => !isAI(player) && !isOut(player)).length > 1) seatSeen[owner] = state;
   els.handLabel.textContent = owner === 'you' ? '' : `${nameOf(owner)}'s hand`;
   // Deciding on the opening hand: show every card whole.
   const opening = (state.legalActions ?? []).some((action) => ['keepHand', 'bottomCards'].includes(action.type));
@@ -3426,7 +3455,7 @@ function seatRow(seat) {
     const name = el('input', 'ng-seat-name ng-name');
     name.type = 'text';
     name.maxLength = 16;
-    name.placeholder = PLAYER_NAME[seat];
+    name.placeholder = `${PLAYER_NAME[seat]}: name?`;
     name.value = seatNames[seat] ?? '';
     name.setAttribute('aria-label', `Name for the ${PLAYER_NAME[seat]} seat`);
     name.addEventListener('input', () => {
@@ -3911,6 +3940,23 @@ for (const tab of document.querySelectorAll('[data-tab]')) {
   tab.addEventListener('click', () => openDrawer(tab.dataset.tab));
 }
 
+let showPasses = false;
+
+/**
+ * A log line with seats as the table names them ("opponent casts Shock" reads
+ * "Beto casts Shock" when the seat has a name, or "Player 2" in hot-seat).
+ * Only the engine's seat ids of seats in this game are replaced, where the
+ * engine writes a player (line start, "Turn 4 · opponent ·", "to you", "by
+ * left"), so "left the game" stays as it is.
+ */
+function logText(line) {
+  return line.replace(/(^|· |\bto |\bby |\bfrom |\bfor )(you|opponent|left|across|right)\b/g, (whole, before, seat) => {
+    if (!players().includes(seat)) return whole;
+    const name = nameOf(seat);
+    return name === PLAYER_NAME[seat] ? whole : `${before}${name}`;
+  });
+}
+
 function renderDrawer() {
   for (const tab of document.querySelectorAll('[data-tab]')) {
     tab.setAttribute('aria-selected', String(tab.dataset.tab === drawerTab));
@@ -3919,9 +3965,18 @@ function renderDrawer() {
   const body = els.drawerBody;
   body.replaceChildren();
   if (drawerTab === 'log') {
+    // Priority passes are most of the log and say little: hidden unless asked for.
+    const toggle = el('button', 'link-button', showPasses ? 'Hide priority passes' : 'Show priority passes');
+    toggle.type = 'button';
+    toggle.addEventListener('click', () => {
+      showPasses = !showPasses;
+      renderDrawer();
+    });
     const list = el('ol', 'log');
-    for (const line of [...(state.game.log ?? [])].reverse().slice(0, 150)) list.append(el('li', '', line));
-    body.append(list);
+    const lines = [...(state.game.log ?? [])].map((entry) => String(entry?.text ?? entry))
+      .filter((line) => showPasses || !/ passes priority$/.test(line));
+    for (const line of lines.reverse().slice(0, 150)) list.append(el('li', '', logText(line)));
+    body.append(toggle, list);
   }
   if (drawerTab === 'graveyards') {
     for (const player of players()) {

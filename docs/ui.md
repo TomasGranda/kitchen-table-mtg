@@ -81,6 +81,18 @@ before them gets a real decision. The page remembers, for the tab's session,
 whose hand was last shown, so neither Undo nor a reload shows a hand to the
 wrong person. Games with one person against computers never show the panel.
 
+When the panel asks for a response on someone else's turn or spell (a plain
+priority stop, not a required decision), it also offers `Beto passes`: the
+person says no across the table and the game goes on without the screen
+changing hands twice. When a person shows their hand, the "Since your last
+move" box tells them what happened since they last had the screen (`Life: Beto
+17 → 14 · Ana cast Lava Spike.`), as it does after a computer's turn.
+
+With two or more people, an unnamed person's seat is `Player 1…4` (in turn
+order), since `You` and `Left` say nothing about who is who. The log uses the
+same names (`Ana draws a card`, `Turn 3 · Ana · main1`) and hides priority
+passes unless `Show priority passes` is clicked.
+
 Nothing else on screen names a covered card: the prompt under the panel names
 no plays, and the `Don't stop for …` chips appear only while the hand on
 screen belongs to the person who has priority (not while someone else's hand
