@@ -199,7 +199,17 @@ view, is whose turn it is and which (`Turn 9 · Opponent's`, `Turn 1 · yours`),
 in the active seat's dye. Each seat's tags include how many cards it holds
 (`Hand 7`), since a face-down fan at a mat's edge can run off the window, and
 commander damage taken reads with its source (`♛ Rorix 12/21`), so it can't be
-mistaken for damage dealt. Attack and target arrows pass behind the prompt and
+mistaken for damage dealt. Tags on a permanent (`⚔ Loxodon Warhammer`,
+`Sick`, counters, `Attacks …`, `Blocks …`) keep to the card's own width, cut
+short with "…" and whole in their tooltip (`Sick`: "Summoning sick: it can't
+attack, or use {T} abilities, until its controller's next turn (302.6)"), so
+they never cover the next card or its P/T (measured on a full board at
+1280×813: 6 tags over neighbours and 3 over a P/T before, none after). An
+Equipment or Aura doesn't repeat its host's name: the host's `⚔` tag says it
+(and the card's accessible name, `… · attached to Hill Giant`). The combat
+summary on the right gives each attacker's power and toughness (`Serra Angel
+4/4 attacks`), and the top side's attackers stay in their row instead of
+dropping toward the prompt. Attack and target arrows pass behind the prompt and
 buttons (which sit above the arrow layer, on their own backing while arrows
 are drawn), and the turn banner shows over the upper mat, so neither hides
 the buttons of the moment. The recap's column keeps a

@@ -2309,8 +2309,11 @@ function ptNode(object, card) {
   return pt;
 }
 
-function badge(text, kind) {
-  return el('span', `badge ${kind}`, text);
+/** A tag on a permanent; it keeps to its card's width (cut short with "…"), the whole text in its tooltip. */
+function badge(text, kind, title = text) {
+  const node = el('span', `badge ${kind}`, text);
+  node.title = title;
+  return node;
 }
 
 /** One physical card: battlefield permanent or hand card. */
@@ -2359,9 +2362,13 @@ function cardNode(object, where) {
     const pt = ptNode(object, card);
     if (pt) node.append(pt);
     const badges = el('span', 'badges');
-    if (object.attachedTo != null) {
-      badges.append(badge(`→ ${objectById(object.attachedTo)?.name ?? 'attached'}`, 'equip'));
+    // Attached: the host's "⚔ Loxodon Warhammer" says it; the Equipment itself
+    // names its host only for a host that isn't on the battlefield to show it.
+    const host = object.attachedTo != null ? objectById(object.attachedTo) : null;
+    if (object.attachedTo != null && host?.zone !== 'battlefield') {
+      badges.append(badge(`→ ${host?.name ?? 'attached'}`, 'equip'));
     }
+    if (host) node.setAttribute('aria-label', `${node.getAttribute('aria-label')} · attached to ${host.name}`);
     for (const equipment of (state.objects ?? []).filter((entry) => entry.attachedTo === object.id && entry.zone === 'battlefield')) {
       badges.append(badge(`⚔ ${equipment.name}`, 'equip'));
     }
@@ -2370,7 +2377,7 @@ function cardNode(object, where) {
     }
     if (isCreature(object) && summoningSick(object)
       && !(object.abilities ?? []).includes('haste') && !object.suspendHaste && !status.attacking) {
-      badges.append(badge('Summoning sick', 'sick'));
+      badges.append(badge('Sick', 'sick', 'Summoning sick: it can\'t attack, or use {T} abilities, until its controller\'s next turn (302.6)'));
     }
     const attacking = pending?.action.type === 'declareAttackers' ? pending.attackTargets[object.id] : null;
     const target = state.game.combat?.attackTargets?.[object.id];
@@ -3168,6 +3175,11 @@ function renderCombat() {
     const blockers = combat.blocks?.[id] ?? [];
     const line = el('div', 'combat-line');
     line.append(el('strong', '', objectById(id)?.name ?? `#${id}`));
+    // Its power/toughness, always readable here (on the table the prompt can
+    // sit over it while blockers are chosen).
+    const attacker = objectById(id);
+    const pt = attacker ? ptNode(attacker, cardOf(id))?.textContent : null;
+    if (pt) line.append(el('span', 'combat-pt', pt));
     const target = combat.attackTargets?.[id];
     if (target && players().length > 2) line.append(el('span', 'versus', `→ ${nameOf(target)}`));
     let relation = 'attacks';

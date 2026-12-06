@@ -276,7 +276,10 @@ button { font: inherit; color: inherit; }
 
 .card.tapped { --rot: 90deg; margin-inline: calc(var(--card-w) * 0.2); filter: brightness(0.82); }
 .card.field.side-bottom.attacking { --lift: -16px; }
-.card.field.side-top.attacking { --lift: 16px; }
+/* The top side's attackers stay in their row: dropping toward the centre put
+   their P/T under the prompt while blockers are chosen (the orange ring and the
+   arrows mark them). */
+.card.field.side-top.attacking { --lift: 0px; }
 .card.attacking { box-shadow: 0 0 0 2px #f08a4b, 0 10px 22px rgb(0 0 0 / 0.55); }
 .card.blocking { box-shadow: 0 0 0 2px #7fc8e6, 0 6px 16px rgb(0 0 0 / 0.5); }
 
@@ -312,10 +315,15 @@ button { font: inherit; color: inherit; }
 /* Each number against the printed card: green above it, red below it. */
 .card .pt .up { color: #137a35; }
 .card .pt .down { color: #c4231a; }
+/* Tags keep to their own card's width: a long one ("⚔ Loxodon Warhammer") is
+   cut short with "…" (the whole text in its tooltip and the card preview)
+   instead of running over the next card and its P/T. */
 .card .badges {
   position: absolute;
   left: -4px;
-  top: -6px;
+  right: 2px;
+  /* Inside the card's top edge: above it is the P/T of the row above. */
+  top: 2px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -323,6 +331,7 @@ button { font: inherit; color: inherit; }
   pointer-events: none;
   z-index: 2;
 }
+.card .badges .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 /* A tapped card turns 90°; its badges turn back so they stay readable. */
 .card.tapped .badges { top: 100%; left: -6px; transform: rotate(-90deg); transform-origin: top left; }
 .badge {
@@ -954,6 +963,7 @@ button.zone:hover { border-color: var(--brass); }
 .combat-line { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 6px; font-size: 12px; align-items: baseline; }
 .combat-line > * { white-space: nowrap; }
 .combat-line .versus { color: #f0a070; }
+.combat-line .combat-pt { padding: 0 4px; border-radius: 4px; font-weight: 700; font-variant-numeric: tabular-nums; color: #1c1712; background: #f1ead9; }
 
 .command { display: grid; gap: 6px; justify-items: center; min-width: 0; }
 /* Above the arrow layer (41): an attack or target arrow passes behind the
