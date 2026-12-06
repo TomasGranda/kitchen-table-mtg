@@ -534,8 +534,13 @@ export function checkDeck(text, catalog, { format = 'constructed' } = {}) {
     for (const note of support.notes ?? []) notes.push({ name: entry.name, note });
   }
   const limit = format === 'commander' ? 1 : 4;
-  if (format === 'commander' && size !== 100) warnings.push(`Commander decks have exactly 100 cards, commanders included (903.5a); this one has ${size}`);
-  if (format !== 'commander' && size < 60) warnings.push(`Constructed decks have at least 60 cards (100.2a); this one has ${size}`);
+  // The deck's size leads the warnings, and the page shows it unfolded: a short
+  // deck runs out of cards to draw, which no other warning does.
+  const left = (count) => (count > 7 ? `: after the opening hand, ${count - 7} card${count - 7 === 1 ? '' : 's'} left to draw` : '');
+  let sizeWarning = null;
+  if (format === 'commander' && size !== 100) sizeWarning = `Commander decks have exactly 100 cards, commanders included (903.5a); this one has ${size}${size < 100 ? left(size) : ''}`;
+  if (format !== 'commander' && size < 60) sizeWarning = `Constructed decks have at least 60 cards (100.2a); this one has ${size}${left(size)}`;
+  if (sizeWarning && size >= 8) warnings.unshift(sizeWarning);
   for (const entry of entries) {
     if (entry.count > limit && !BASIC_LANDS.has(entry.name)) {
       warnings.push(`${entry.count} copies of ${entry.name} (limit ${limit})`);
@@ -545,6 +550,7 @@ export function checkDeck(text, catalog, { format = 'constructed' } = {}) {
   if (!size && !errors.length) errors.push('The list is empty');
   return {
     entries, size, errors, warnings, unsupported, notes,
+    sizeWarning: sizeWarning && size >= 8 ? sizeWarning : null,
     commanders: entries.filter((entry) => entry.commander).map((entry) => entry.name),
     // The list marks a commander (a "Commander" line or *CMDR*), whatever the format checked.
     listsCommander: parsed.entries.some((entry) => entry.commander),

@@ -51,9 +51,11 @@ but yours is a computer. Pasting a list that marks a commander switches the
 game to 40 life, and changing the starting life swaps computer seats' sample
 decks to the matching format (Rorix Bladewing / Mono-Red Burn), so a
 Commander list never meets a 60-card deck by default. Each seat's deck check
-is one line (size, commander, problems to fix), with errors listed in full and
-warnings, cards that can't be cast yet and partly modelled cards folded under
-a count. `Start game` is disabled while a seat's list is empty or has errors.
+is one line (size, commander, problems to fix), with errors listed in full,
+a deck of the wrong size said in full (`Commander decks have exactly 100
+cards, commanders included (903.5a); this one has 14: after the opening hand,
+7 cards left to draw`), and the other warnings, cards that can't be cast yet
+and partly modelled cards folded under a count. `Start game` is disabled while a seat's list is empty or has errors.
 
 Seats the current game doesn't have (going from two players to four) start as
 computers, and a seat with no deck chosen yet gets the format's default sample
@@ -90,7 +92,9 @@ hands twice. `Show Beto's hand` is there for a response. Whether this panel
 comes up never depends on what Beto could play: while his hand is hidden, he
 gets the same stops (per the `Stops` setting) with or without an instant and
 open mana, so the panel tells the others nothing about his hand; once he has
-the screen, auto-pass passes for him as usual. While any panel is
+the screen, auto-pass passes for him as usual. After `Beto says no` nobody is
+waiting for the screen: the person who has it keeps it (their own beat or
+stop follows), instead of a panel asking for Beto. While any panel is
 up, Undo (and Ctrl+Z) is off, since it would bring the previous person's
 decision, and their hand, back to whoever has the screen; the Undo label uses
 seat names (`Undo: Pass (Beto)`). When a person shows their hand, the "Since your last
@@ -236,7 +240,15 @@ empty.`, `Shivan Dragon costs {4}{R}{R} (6 mana); you have 5 untapped mana.`,
 `Counterspell costs {U}{U}; your untapped mana can't make {U}.`, or, when the
 mana is there, `… the mana is there, so it needs a legal target (or another
 cost it asks for).` A land with a choice as it enters (a shock land: pay 2
-life or enter tapped) opens a menu of its plays. Cards are played by
+life or enter tapped) opens a menu of its plays.
+
+Targets: the player chips list the other players first and the caster last.
+A spell or ability with a target always shows it before it goes: with a
+single legal target it is chosen already and the primary button names it
+(`Cast Giant Growth → Grizzly Bears`), so one click on Tibalt's Trickery
+can't counter the only spell on the stack unseen. Picking a target the
+person chose sends the action at once, except one's own seat: then the
+button waits, saying so (`Cast Shock → Ana (yourself)`). Cards are played by
 dragging them from the hand onto the table. Where the card is dropped never
 chooses anything: a spell with targets then opens the normal selection, even
 when it was dropped on a creature or a player. A target with only one legal

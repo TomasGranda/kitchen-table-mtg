@@ -2060,6 +2060,10 @@ check('deck lists: export formats, sideboard, unknown cards and limits', () => {
   assert.equal(aura.unsupported[0].reason, 'Aura spells (enchant targeting) are not modelled');
   assert.deepEqual(checkDeck('Commander\n1 Rorix Bladewing\n\n99 Mountain', catalog, { format: 'commander' }).warnings, []);
   assert.match(checkDeck('100 Forest', catalog, { format: 'commander' }).warnings[0], /No commander designated/);
+  // A short Commander list: the size leads, with the cards left to draw, and is shown unfolded.
+  const short = checkDeck('Commander\n1 Rorix Bladewing\n\n1 Counterspell\n12 Mountain', catalog, { format: 'commander' });
+  assert.equal(short.warnings[0], 'Commander decks have exactly 100 cards, commanders included (903.5a); this one has 14: after the opening hand, 7 cards left to draw');
+  assert.equal(short.sizeWarning, short.warnings[0]);
 });
 
 check('sample decks are legal-sized known cards the engine can cast', () => {

@@ -831,6 +831,14 @@ function defaultPayload(action) {
   return { ...action };
 }
 
+/** A chosen target, by name: a seat ("Ana (yourself)" for the caster), a permanent, or a spell on the stack. */
+function targetName(action, value) {
+  if (typeof value === 'string' && PLAYER_NAME[value]) return value === action.player ? `${nameOf(value)} (yourself)` : nameOf(value);
+  if (typeof value === 'number') return objectById(value)?.name ?? `#${value}`;
+  const option = (action.fields ?? []).flatMap((field) => field.options ?? []).find((entry) => entry.value === value);
+  return option?.label ?? String(value);
+}
+
 function actionNeedsInput(action) {
   if (!action) return false;
   if (action.type === 'declareAttackers') return (action.candidates?.length ?? 0) > 0;
@@ -844,7 +852,10 @@ function actionNeedsInput(action) {
   if (['answerChoice', 'putTrigger'].includes(action.type)) return true;
   // Non-mana costs (discard, sacrifice, X counters) are picked on the board.
   if ((action.costChoices ?? []).some((choice) => choice.kind === 'x' || (choice.options?.length ?? 0) > choice.min)) return true;
-  return (action.fields ?? []).some((field) => field.options?.length !== 1);
+  // A spell or ability with a target always shows it before it goes: with a
+  // single legal one it is chosen already, and the button names it (one click
+  // on Tibalt's Trickery must not counter the only spell on the stack unseen).
+  return (action.fields ?? []).length > 0;
 }
 
 function startPending(action, targets = {}) {
@@ -1009,7 +1020,10 @@ const runAction = guarded(async (action, targets = {}) => {
     if (choice.kind !== 'x' && choice.options.length === choice.min) costs[choice.key] = choice.options.map((o) => o.value);
     else costOpen = true;
   }
-  if (action.xPaid != null || open || costOpen) {
+  // Targets filled in by themselves (a single legal one) are shown before the
+  // spell goes: the button names it ("Cast Giant Growth → Grizzly Bears").
+  const unseen = (action.fields ?? []).some((field) => targets[field.opId] == null);
+  if (action.xPaid != null || open || costOpen || unseen) {
     startPending(action, filled);
     return;
   }
@@ -1029,7 +1043,10 @@ function pickTarget(value) {
     return;
   }
   pending.targets[field.opId] = value;
-  if (pendingComplete() && pending.action.xPaid == null) submitPending();
+  // Aimed at the caster: not sent on the click, the button says "→ Ana
+  // (yourself)" and waits (a misclick on one's own seat is easy to make).
+  const atSelf = value === pending.action.player;
+  if (pendingComplete() && pending.action.xPaid == null && !atSelf) submitPending();
   else render();
 }
 
@@ -2913,7 +2930,13 @@ function handView(owner) {
     handoffTo = null;
     return { show: owner };
   }
-  if (autoPassAction()) {
+  const passing = autoPassAction();
+  if (passing) {
+    // The person auto-pass is passing for is not asked for the screen ("Ana
+    // may respond" over "Ana: nothing to do here, passing…").
+    // Nor is anyone waiting for the screen while auto-pass passes for the
+    // person who has it (Ana's own beat after "Beto says no").
+    if (handoffTo && (handoffTo === passing.player || passing.player === shownHand.seat)) handoffTo = null;
     if (handoffTo) return { covered: handoffTo };
     if (!humans.includes(shownHand.seat)) return { covered: owner };
     // The person at the screen keeps their hand during their own turn (others'
@@ -3004,7 +3027,11 @@ function renderHand() {
       const skip = el('button', 'control primary', `${who} says no`);
       skip.type = 'button';
       skip.title = `${who} doesn't respond: the game goes on without showing their hand.`;
-      skip.addEventListener('click', () => sendAction(pass));
+      skip.addEventListener('click', () => {
+        // The screen never changed hands: nobody is waiting to take it now.
+        handoffTo = null;
+        sendAction(pass);
+      });
       buttons.append(skip);
     }
     buttons.append(show);
@@ -3480,7 +3507,9 @@ function renderPrompt() {
       els.prompt.append(row);
     }
     const field = pendingField();
-    const playerOptions = (field?.options ?? []).filter((o) => typeof o.value === 'string');
+    // Other players first, the caster last: the first chip is never one's own seat.
+    const playerOptions = (field?.options ?? []).filter((o) => typeof o.value === 'string')
+      .sort((a, b) => Number(a.value === action.player) - Number(b.value === action.player));
     if (playerOptions.length) {
       const row = el('div', 'prompt-row');
       for (const option of playerOptions) {
@@ -3625,6 +3654,12 @@ function controlsModel() {
     }
     if (action.type === 'assignDamage') label = 'Deal damage';
     if (['cast', 'activate', 'payWard', 'bottomCards'].includes(action.type)) label = action.label;
+    // The button names what it will hit ("Cast Lightning Bolt → Beto"), and says
+    // so when that is the caster ("→ Ana (yourself)").
+    if (['cast', 'activate'].includes(action.type) && pendingComplete()) {
+      const picked = Object.values(pending.targets).flat().filter((value) => value != null);
+      if (picked.length) label = `${action.label} → ${picked.map((value) => targetName(action, value)).join(', ')}`;
+    }
     // The bottom choice is the only way forward; there is nothing to cancel to.
     if (action.type === 'bottomCards') return [control(label, submitPending, 'primary', !pendingComplete())];
     if (action.type === 'answerChoice') {
@@ -3792,8 +3827,14 @@ function renderDeckReport(target, report) {
     details.append(list);
     target.append(details);
   };
-  const warnings = report.warnings ?? [];
-  fold(`${warnings.length} warning${warnings.length === 1 ? '' : 's'} (the game can still start)`, warnings);
+  // The deck's size, if it is off, in full: the one warning that changes the game.
+  if (report.sizeWarning) {
+    const list = el('ul', 'ng-report ng-size');
+    list.append(el('li', 'warn', report.sizeWarning));
+    target.append(list);
+  }
+  const warnings = (report.warnings ?? []).filter((line) => line !== report.sizeWarning);
+  fold(`${warnings.length}${report.sizeWarning ? ' more' : ''} warning${warnings.length === 1 ? '' : 's'} (the game can still start)`, warnings);
   const unsupported = report.unsupported ?? [];
   const count = unsupported.reduce((sum, entry) => sum + entry.count, 0);
   fold(`${count} card${count === 1 ? '' : 's'} can't be cast yet (they stay in the deck)`,
