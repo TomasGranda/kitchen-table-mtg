@@ -107,7 +107,9 @@ let seatNames = (() => { try { return JSON.parse(localStorage.getItem(SEAT_NAMES
 // who is who: an unnamed person's seat is "Player 1…4" (in turn order).
 const hotSeat = () => players().filter((player) => !isAI(player)).length > 1;
 function nameOf(player) {
-  const named = !isAI(player) && String(seatNames[player] ?? '').trim();
+  // Names tell people apart at one screen: a game against the computer says
+  // "You", whatever name a hot-seat game left on this device.
+  const named = !isAI(player) && hotSeat() && String(seatNames[player] ?? '').trim();
   if (named) return named;
   if (state?.game && !isAI(player) && PLAYER_NAME[player] && hotSeat()) return `Player ${players().indexOf(player) + 1}`;
   return PLAYER_NAME[player] ?? player;
@@ -3238,7 +3240,9 @@ function promptText() {
     if (action.type === 'assignDamage') return `${who}: order the blockers that take damage first.`;
     if (action.type === 'bottomCards') {
       const plural = action.count === 1 ? 'card' : 'cards';
-      return `${who}: click ${action.count} ${plural} to put on the bottom of your library (${pending.bottom.size}/${action.count}).`;
+      // 103.5 puts the cards on the bottom as part of each mulligan, before the
+      // next keep-or-mulligan: people expect it after keeping, so say so.
+      return `${who}: click ${action.count} ${plural} to put on the bottom of your library (${pending.bottom.size}/${action.count}). This is part of the mulligan you took (rule 103.5); then you keep this hand or take another mulligan.`;
     }
     if (action.type === 'answerChoice') {
       const range = action.min === action.max ? `${action.min}` : `${action.min}–${action.max}`;
@@ -4124,7 +4128,38 @@ function renderWelcome() {
       fillWelcomeOpponents();
     }).catch(() => {});
   }
+  // Browser build: a game left by another tab or an earlier visit is offered,
+  // not walked into (on a shared computer it may be someone else's).
+  if (welcoming && localGame && resumeOffer === undefined) {
+    resumeOffer = null;
+    api('/api/resume').then((offer) => {
+      resumeOffer = offer.available ? offer : null;
+      renderResumeOffer();
+    }).catch(() => {});
+  }
+  renderResumeOffer();
 }
+
+/** The welcome's "Resume the last game" line (undefined: not asked yet). */
+let resumeOffer;
+function renderResumeOffer() {
+  const box = $('welcome-resume');
+  const welcoming = Boolean(state?.welcome) && !state?.game?.result;
+  box.hidden = !welcoming || !resumeOffer;
+  if (!resumeOffer) return;
+  const who = resumeOffer.people > 1 ? `${resumeOffer.people} people at this computer` : 'against the computer';
+  $('welcome-resume-about').textContent = `· turn ${resumeOffer.turn}, ${who}`;
+}
+$('welcome-resume-button').addEventListener('click', async () => {
+  try {
+    const next = await api('/api/resume', {});
+    resumeOffer = null;
+    pending = null;
+    adopt(next, '', { quiet: true });
+  } catch (error) {
+    wc.error.textContent = error.message;
+  }
+});
 
 /** The computer's deck: sample decks of the pasted list's format. */
 function fillWelcomeOpponents() {

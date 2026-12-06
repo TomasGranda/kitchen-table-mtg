@@ -118,7 +118,12 @@ page never shows `… nothing to do here, passing…` without a pass on its way
 name in hot-seat (`Ana's turn`, `Ana's main phase`), never "Your".
 
 With two or more people, an unnamed person's seat is `Player 1…4` (in turn
-order), since `You` and `Left` say nothing about who is who. The log uses the
+order), since `You` and `Left` say nothing about who is who. The names are
+only for that: a game with one person against computers says `You`, whatever
+names a hot-seat game left on this device. During a mulligan, the prompt to
+put cards on the bottom says why it comes before the next keep-or-mulligan
+(`This is part of the mulligan you took (rule 103.5); then you keep this hand
+or take another mulligan.`). The log uses the
 same names (`Ana draws a card`, `Turn 3 · Ana · main1`) and hides priority
 passes unless `Show priority passes` is clicked.
 

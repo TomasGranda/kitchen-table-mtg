@@ -1185,6 +1185,9 @@ body.welcoming .drawer-toggle { visibility: hidden; }
 .welcome-opponent option { color: #1b150e; }
 .welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
 .welcome-more { margin: 2px 0 0; font-size: 13px; color: var(--paper-dim); }
+/* A game left by another tab or an earlier visit: offered, not walked into. */
+.welcome-resume { margin: 0; font-size: 13px; color: var(--paper-dim); }
+.welcome-resume[hidden] { display: none; }
 .link-button {
   padding: 0;
   border: 0;

@@ -47,19 +47,45 @@ function allSaves(db) {
   });
 }
 
-/** This tab's game, or else the latest game saved by any tab. */
+/**
+ * This tab's game (`own`), and the latest game in progress saved by any tab
+ * (`latest`): a new tab shows the welcome and offers that one ("Resume the
+ * last game") instead of walking into it, since on a shared computer it may
+ * be someone else's.
+ */
 async function readSave() {
   try {
     const db = await openDb();
     const saves = await allSaves(db);
-    const own = saves.find(([key]) => key === SAVE_KEY);
-    if (own) return own[1];
-    saves.sort((a, b) => (b[1]?.savedAt ?? 0) - (a[1]?.savedAt ?? 0));
-    return saves[0]?.[1] ?? null;
+    const own = saves.find(([key]) => key === SAVE_KEY)?.[1] ?? null;
+    const playing = saves.map(([, save]) => save)
+      .filter((save) => save?.version === 1 && save.state && save.started !== false && !save.state.game?.result)
+      .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+    return { own, latest: own ? null : playing[0] ?? null };
   } catch {
     // Private browsing or storage blocked: start fresh.
-    return null;
+    return { own: null, latest: null };
   }
+}
+
+/** Puts a saved game into the session. */
+function restore(session, saved) {
+  Object.assign(session, {
+    seats: saved.seats, setup: saved.setup, ai: saved.ai ?? [], state: saved.state, history: saved.history ?? [], aiQueue: null,
+    // Saves from before the welcome existed are games in progress.
+    started: saved.started ?? true,
+  });
+}
+
+/** What the welcome says about the game it offers to resume. */
+function resumeSummary(saved) {
+  const players = Object.keys(saved.state?.life ?? {});
+  return {
+    turn: saved.state?.game?.turn ?? null,
+    players: players.length,
+    people: players.filter((player) => !(saved.ai ?? []).includes(player)).length,
+    savedAt: saved.savedAt ?? null,
+  };
 }
 
 let saveTimer = null;
@@ -99,21 +125,34 @@ const ready = (async () => {
   const cards = await response.json();
   const catalog = new Map(cards.map((card) => [card.name, card]));
   const session = createSession({ catalog });
-  const saved = await readSave();
-  if (saved?.version === 1 && saved.state) {
-    Object.assign(session, {
-      seats: saved.seats, setup: saved.setup, ai: saved.ai ?? [], state: saved.state, history: saved.history ?? [], aiQueue: null,
-      // Saves from before the welcome existed are games in progress.
-      started: saved.started ?? true,
-    });
-  }
-  return { session, catalog };
+  const { own, latest } = await readSave();
+  if (own?.version === 1 && own.state) restore(session, own);
+  return { session, catalog, latest };
 })();
 
 self.onmessage = async ({ data }) => {
   const { id, method, path, query, body } = data;
   try {
-    const { session, catalog } = await ready;
+    const context = await ready;
+    const { session, catalog } = context;
+    // Browser build only: the game another tab (or an earlier visit) left, offered on the welcome.
+    if (path === '/api/resume') {
+      if (method === 'GET') {
+        const offer = context.latest && !session.started ? resumeSummary(context.latest) : null;
+        self.postMessage({ id, status: 200, body: { available: Boolean(offer), ...offer } });
+        return;
+      }
+      if (!context.latest) {
+        self.postMessage({ id, status: 409, body: { error: 'No game to resume' } });
+        return;
+      }
+      restore(session, context.latest);
+      context.latest = null;
+      scheduleSave(session);
+      const result = handleApi(session, catalog, { method: 'GET', path: '/api/state', query: {}, body: {} });
+      self.postMessage({ id, status: 200, body: result.body });
+      return;
+    }
     const result = handleApi(session, catalog, { method, path, query, body });
     if (result.changed) scheduleSave(session);
     self.postMessage({ id, status: result.status, body: result.body });

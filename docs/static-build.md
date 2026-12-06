@@ -48,7 +48,11 @@ tabs never overwrite each other's game. The tab's id lives in its
 sessionStorage (`kitchen-table-tab`), so a reload finds the same game; each tab
 holds a Web Lock named after its id, and a duplicated tab (which copies
 sessionStorage) finds the lock taken and picks a new id. A tab with no save of
-its own (a new tab or visit) takes up the most recent game, as its own copy;
+its own (a new tab or visit) shows the welcome, which offers the most recent
+game still in progress (`Resume the last game · turn 9, against the computer`,
+via `/api/resume`, answered by the worker only) rather than walking into it:
+on a shared computer it may be someone else's. Resumed, it becomes that tab's
+own copy;
 the newest 6 saves are kept (saves from before this were under `current`).
 Each save stores `savedAt`, the seats, the
 `New game…` setup, the computer seats, the state and the last 20 history
